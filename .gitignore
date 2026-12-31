@@ -1,0 +1,65 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Database
+database/*.db
+database/*.db-journal
+database/*.db-wal
+database/*.db-shm
+tests/*.db
+
+# Testing & caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data files (keep structure, ignore runtime/uploaded/large files)
+data/raw/*
+data/satellite/*.tif
+data/satellite/*.tiff
+data/satellite/*.nc
+data/satellite/*.npy
+data/satellite/temp/
+data/satellite/demo_change_detection/
+data/satellite/*/
+data/population/*.tif
+!data/**/.gitkeep
+
+# AI Model checkpoints (large files; exceeding GitHub 100 MB limit)
+ai_models/**/*.pth
+ai_models/**/*.pkl
+ai_models/**/*.h5
+ai_models/**/*.npy
+ai_models/**/predictions/
+!ai_models/**/.gitkeep
+
+# Reports
+reports/*.pdf
+reports/*.csv
+!reports/.gitkeep
+
+# Logs
+*.log
