@@ -89,7 +89,7 @@ TWITTER_BEARER_TOKEN=your_token
 ## Step 7: Run the Application
 
 ```bash
-streamlit run app.py
+python start.py
 ```
 
 The dashboard opens at **http://localhost:8501**.
@@ -161,7 +161,7 @@ Run: `python -m spacy download en_core_web_sm`
 Reinitialize: `python -c "from database.db_manager import initialize_database; initialize_database()"`
 
 ### Streamlit port conflict
-Use a different port: `streamlit run app.py --server.port 8502`
+Use a different port: `python start.py --server.port 8502`
 
 ### PyTorch/CUDA issues
 The system uses CPU by default. No GPU required. If PyTorch installation fails, try:

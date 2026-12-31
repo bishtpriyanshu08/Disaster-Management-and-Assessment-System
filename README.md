@@ -1,5 +1,8 @@
 # AI-Powered Integrated Disaster Intelligence, Damage Assessment and Emergency Response System for India
 
+**Start here:** [Local setup, accounts, offline demonstrations and evaluation](docs/RELEASE.md). Windows users with Python 3.11 can run Start-Windows.bat. The first launch creates a local admin password.
+
+
 An AI-powered disaster intelligence platform combining satellite remote sensing, NLP, deep learning, GIS, and population analysis for comprehensive disaster assessment and emergency response in India.
 
 > ⚠️ **Academic Project** — This is a decision support system for academic demonstration. It is NOT for official emergency dispatch.
@@ -34,7 +37,7 @@ An AI-powered disaster intelligence platform combining satellite remote sensing,
 
 | Category | Technologies |
 |----------|-------------|
-| Language | Python 3.9+ |
+| Language | Python 3.11+ |
 | ML/AI | scikit-learn, PyTorch, TensorFlow |
 | NLP | spaCy, TF-IDF, Logistic Regression |
 | Computer Vision | OpenCV, Pillow |
@@ -49,14 +52,14 @@ An AI-powered disaster intelligence platform combining satellite remote sensing,
 ## Installation
 
 ### Prerequisites
-- Python 3.9 or later
+- Python 3.11 (recommended)
 - pip package manager
 
 ### Setup
 
 ```bash
 # 1. Clone or download the project
-cd "Disaster Management and Assisment system"
+cd Disaster-Management-and-Assessment-System
 
 # 2. (Optional) Create virtual environment
 python -m venv venv
@@ -66,7 +69,7 @@ venv\Scripts\activate   # Windows
 # 3. Install dependencies
 pip install -r requirements.txt
 
-# 4. Download spaCy English model
+# 4. Optional: download spaCy English model
 python -m spacy download en_core_web_sm
 
 # 5. Initialize database
@@ -80,7 +83,7 @@ copy .env.example .env
 ### Running the Application
 
 ```bash
-streamlit run app.py
+python start.py
 ```
 
 The dashboard opens at `http://localhost:8501`.
@@ -89,11 +92,11 @@ The dashboard opens at `http://localhost:8501`.
 
 ## Quick Start (Demo)
 
-1. Launch the application: `streamlit run app.py`
+1. Launch the application: `python start.py`
 2. Go to **Event Management** → Create a disaster event (or click **Generate Demo Data** on the Overview page)
 3. The demo generates an Uttarakhand/Haldwani flood scenario with 30 reports, weather, infrastructure, and alerts
 4. Navigate through each module to see analysis results
-5. Click **Run Full Assessment** on the Overview page to run the complete pipeline
+5. Click **Run assessment** on the Overview page to run the complete pipeline
 
 ---
 

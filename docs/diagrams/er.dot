@@ -1,0 +1,13 @@
+digraph ER {
+rankdir=LR
+event[label="disaster_events\nPK event_id"]
+event -> field_reviews [label="1 to many"]
+event -> response_tasks [label="1 to many"]
+event -> supplies [label="1 to many"]
+event -> disaster_reports [label="1 to many"]
+event -> population_datasets [label="1 to many"]
+event -> facilities [label="1 to many"]
+facilities[label="hospitals / shelters"]
+disaster_reports -> nlp_predictions [label="report_id"]
+population_datasets -> population_exposure_results [label="dataset_id"]
+}

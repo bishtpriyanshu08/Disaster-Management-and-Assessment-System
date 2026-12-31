@@ -1,0 +1,20 @@
+digraph App {
+rankdir=TB
+actor[label="Administrator / Coordinator / Observer"]
+gate[label="Local login and role gate"]
+actor -> gate -> workspace
+workspace[label="Streamlit incident workspace"]
+workspace -> evidence
+workspace -> operations
+workspace -> models
+evidence[label="Sentinel-2 and terrain\nRasterio / NumPy"]
+operations[label="Routes, tasks and supplies\nDijkstra / SQLite"]
+models[label="Roof masks and damage scores\nPyTorch / scikit-learn"]
+evidence -> db
+operations -> db
+models -> review
+db[label="Event-scoped SQLite records"]
+review[label="Human review"]
+db -> review -> report
+report[label="PDF / CSV / GeoTIFF / GeoJSON"]
+}

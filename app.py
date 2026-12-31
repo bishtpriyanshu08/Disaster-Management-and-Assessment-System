@@ -34,6 +34,12 @@ st.markdown(MASTER_CSS, unsafe_allow_html=True)
 # ============================================================
 # SIDEBAR — Professional Navigation
 # ============================================================
+from dashboard.access import gate, observer, manage
+role = gate()
+if role == "Observer":
+    observer()
+    st.stop()
+
 with st.sidebar:
     st.markdown("""
     <div style="text-align:center; padding: 1rem 0 0.5rem 0;">
@@ -58,6 +64,8 @@ with st.sidebar:
             "🏠 Disaster Overview",
             "📋 Event Management",
             "🌏 Earth Review",
+            "🔬 Image Lab",
+            "🚑 Response Planner",
             "🛰️ Satellite Intelligence",
             "🌊 AI Flood Detection",
             "🔄 Change Detection",
@@ -74,7 +82,7 @@ with st.sidebar:
             "🤖 AI Model Center",
             "📊 Data Sources",
             "📄 Reports & Export",
-        ],
+        ] + (["🔐 Team Access"] if role == "Administrator" else []),
         index=0, key="navigation",
         label_visibility="collapsed",
     )
@@ -140,6 +148,8 @@ with st.sidebar:
 # ============================================================
 # PAGE ROUTING
 # ============================================================
+from dashboard.guide import show
+show()
 if events and "[DEMONSTRATION DATA]" in (sel_event.get("description") or ""):
     st.warning("Training exercise · Synthetic incident records. Do not use for dispatch.")
 if "notice" in st.session_state:
@@ -207,3 +217,12 @@ elif page_name == "Data Sources":
 elif page_name == "Reports & Export":
     from dashboard.pages.reports_export import render_reports_export
     render_reports_export()
+
+elif page_name == "Team Access" and role == "Administrator":
+    manage()
+elif page_name == "Image Lab":
+    from dashboard.pages.image_lab import render
+    render()
+elif page_name == "Response Planner":
+    from dashboard.pages.planner import render
+    render()

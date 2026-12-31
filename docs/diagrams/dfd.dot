@@ -1,0 +1,17 @@
+digraph Flow {
+rankdir=TB
+p[label="1. Select incident and date"]
+a[label="2. Retrieve and align scenes"]
+b[label="3. Exclude unusable pixels"]
+c[label="4. Compare spectral evidence"]
+d[label="5. Check location and time"]
+p -> a [label="Point and two time windows"]
+catalog -> a [label="Sentinel assets"]
+a -> b [label="Common grid"]
+b -> c [label="Usable footprint"]
+c -> d [label="Candidate mask"]
+d -> archive [label="Notes and evidence ZIP"]
+d -> response [label="Field check request"]
+archive -> report
+response -> report
+}

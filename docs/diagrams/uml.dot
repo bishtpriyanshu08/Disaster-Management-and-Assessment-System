@@ -1,0 +1,11 @@
+digraph Classes {
+rankdir=TB
+event[label="{EventManager|create_event()\lget_event_statistics()\l}"]
+orch[label="{DisasterOrchestrator|run_full_assessment()\l}"]
+nlp[label="{DisasterNLPProcessor|predict()\l}"]
+pop[label="{PopulationAnalyzer|calculate_exposure()\l}"]
+priority[label="{PriorityEngine|calculate_all_priorities()\l}"]
+rec[label="{RecommendationEngine|generate_recommendations()\l}"]
+event -> orch [label="event_id" style=dashed]
+orch -> {nlp pop priority rec} [style=dashed]
+}

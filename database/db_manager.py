@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS disaster_events (
 );
 
 -- ============================================================
+CREATE TABLE IF NOT EXISTS supplies (id INTEGER PRIMARY KEY, event_id TEXT REFERENCES disaster_events(event_id) ON DELETE CASCADE, item TEXT NOT NULL, team TEXT NOT NULL, delta INTEGER NOT NULL, created_utc TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS response_tasks (
         id INTEGER PRIMARY KEY, event_id TEXT NOT NULL
         REFERENCES disaster_events(event_id) ON DELETE CASCADE,

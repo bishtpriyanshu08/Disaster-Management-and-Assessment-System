@@ -1,6 +1,6 @@
 # Earth Review
 
-Use Python 3.11 in a fresh virtual environment. Install the root requirements and run `python -m streamlit run app.py`. Open **Earth Review**. No Sentinel API key is required. Keep the Streamlit server private. Uploads may contain sensitive GPS information. Online tiles and searches disclose the approximate area to map and catalog providers.
+Use Python 3.11 in a fresh virtual environment. Install the root requirements and run `python start.py`. Open **Earth Review**. No Sentinel API key is required. Keep the Streamlit server private. Uploads may contain sensitive GPS information. Online tiles and searches disclose the approximate area to map and catalog providers.
 
 ## Three-minute demonstration
 

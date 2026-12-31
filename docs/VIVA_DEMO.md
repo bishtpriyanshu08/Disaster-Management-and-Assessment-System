@@ -14,7 +14,7 @@
 
 ## Prepare before the viva
 
-- Install requirements in a fresh Python 3.11 environment and run `python -m streamlit run app.py`.
+- Install requirements in a fresh Python 3.11 environment and run `python start.py`.
 - Use `python -m unittest discover -s tests -v` for the regression suite. The SAR smoke test uses a small synthetic subset.
 - Save a comparison ZIP in advance. Street maps, new satellite queries and current weather need connectivity. Do not present a current weather estimate as a historical observation.
 - Use only approved images and anonymized reports. Keep this local demo private. Authentication, independent field validation and deployment hardening are outside this prototype.

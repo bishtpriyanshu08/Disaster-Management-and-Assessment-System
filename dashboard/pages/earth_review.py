@@ -141,6 +141,11 @@ def show_pair(point, day, pair):
         left.image(images["baseline_cover"], caption="Before", use_container_width=True)
         right.image(images["current_cover"], caption="After", use_container_width=True)
     st.info("Surface water screening only. Seasonal river changes, terrain shadows and mixed pixels need review. Bare ground includes soil, rock and roofs. No building verdict at 10–20 m resolution.")
+    if st.checkbox("Review land cover and potential landslide scars"):
+        try:
+            terrain_review(point,day,pre,post)
+        except (OSError, ValueError, RuntimeError):
+            st.warning("Terrain layers unavailable for this point. Satellite comparison remains available.")
     info = dict(center_lat_lon=point, event_date=str(day) if day else None, scenes=[f["id"] for f in pair],
                 source="Contains modified Copernicus Sentinel data via Element 84 Earth Search",
                 codes={0:"other or uncertain", 1:"water on both dates", 2:"possible new water", 255:"excluded"})
@@ -286,3 +291,44 @@ def render():
         st.error(f"Review unavailable ({type(exc).__name__}). Check the input, network and scene coverage. No substitute data used.")
         if isinstance(exc, ValueError):
             st.text(str(exc))
+
+
+@st.cache_data(ttl=86400,max_entries=6)
+def terrain_tiles(point,crs,grid):
+    from modules.change_detection.terrain import context
+    return context(point,crs,grid)
+
+
+def terrain_review(point,day,pre,post):
+    from modules.change_detection.terrain import analyse
+    from modules.response.network import EXAMPLE
+    st.subheader("Terrain and land cover")
+    if day:
+        dem,cover=terrain_tiles(point,*pre[4:])
+    else:
+        with np.load(EXAMPLE/"terrain.npz") as example:
+            dem,cover=example["dem"],example["cover"]
+    slope,valid,scar=analyse(pre,post,dem,cover)
+    colors={10:(29,110,68),20:(147,170,84),30:(191,212,108),40:(255,203,94),
+            50:(206,93,78),60:(188,158,120),70:(245,245,245),80:(39,118,202),
+            90:(82,189,193),95:(39,145,120),100:(184,148,160)}
+    names=["Tree cover","Shrubs","Grassland","Crops","Built-up","Bare or sparse","Snow","Water","Wetlands","Mangroves","Moss"]
+    paint=np.zeros_like(post[0])
+    classes=[]
+    for name,(code,color) in zip(names,colors.items()):
+        selected=cover==code
+        paint[selected]=color
+        if selected.any():
+            classes.append(dict(cover=name,hectares=float(selected.sum()/100)))
+    changes=post[0].copy()
+    changes[~valid]//=4
+    changes[scar]=[255,60,25]
+    a,b=st.columns(2)
+    a.image(paint,caption="ESA WorldCover 2021 · historical reference",use_container_width=True)
+    b.image(changes,caption="Red · steep vegetation loss to exposed ground",use_container_width=True)
+    a.dataframe(classes,hide_index=True,use_container_width=True)
+    b.metric("Review for slope failure",f"{scar.sum()/100:.2f} ha")
+    b.caption(f"{valid.mean():.1%} joint coverage. Construction, harvesting and fire can give similar signals. Bare ground may include soil or rock.")
+    st.caption("Screening rule · slope ≥20°, initial NDVI >0.45, loss >0.30, vegetation to bare class, ≥12 connected pixels. No geotechnical validation.")
+    st.caption("Modified Copernicus DEM GLO-30, DLR / Airbus / EU / ESA. ESA WorldCover 2021, CC BY 4.0. The 30 m surface model is resampled to 10 m.")
+    st.download_button("Download slope review",png(changes),"slope-review.png")
