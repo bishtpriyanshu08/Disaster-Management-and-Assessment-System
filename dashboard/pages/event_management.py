@@ -12,7 +12,7 @@ def render_event_management():
     page_header("Disaster Event Management",
                 "Create, edit, and manage disaster events across India", "📋")
 
-    tab1, tab2, tab3 = st.tabs(["Create Event", "Edit Event", "All Events"])
+    tab1, tab2, tab3, tasks = st.tabs(["Create Event", "Edit Event", "All Events", "Response Tasks"])
 
     with tab1:
         st.subheader("Create New Disaster Event")
@@ -108,4 +108,73 @@ def render_event_management():
         else:
             st.info("No events yet. Create one above.")
 
+    with tasks:
+        if events:
+            _response_tasks(events)
+        else:
+            st.info("Create an event before assigning tasks.")
+
     disclaimer()
+
+
+def _response_tasks(events):
+    from database.db_manager import get_connection
+    from datetime import timezone, timedelta
+
+    db = get_connection()
+    db.execute("""CREATE TABLE IF NOT EXISTS response_tasks (
+        id INTEGER PRIMARY KEY, event_id TEXT NOT NULL
+        REFERENCES disaster_events(event_id) ON DELETE CASCADE,
+        title TEXT NOT NULL, owner TEXT NOT NULL,
+        priority TEXT NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL
+    )""")
+    labels = {e["event_id"]: f"{e['district']} · {e['disaster_type']} · {e['event_id']}"
+              for e in events}
+    event = st.selectbox("Response event", list(labels), format_func=labels.get)
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    states = ["Pending", "In progress", "Blocked", "Done"]
+    with st.form(f"assign_{event}"):
+        title = st.text_input("Task", max_chars=160).strip()
+        left, middle, right = st.columns(3)
+        owner = left.text_input("Assigned team", max_chars=80).strip()
+        priority = middle.selectbox("Task priority", ["Critical", "High", "Normal"], index=2)
+        due = right.date_input("Due date (IST)", value=today)
+        if st.form_submit_button("Assign task"):
+            if title and owner and due:
+                with db:
+                    db.execute("""INSERT INTO response_tasks
+                        (event_id,title,owner,priority,due,status) VALUES (?,?,?,?,?,?)""",
+                               (event, title, owner, priority, due.isoformat(), states[0]))
+                st.success("Task saved.")
+            else:
+                st.error("Enter a task, team and due date.")
+
+    rows = db.execute("""SELECT * FROM response_tasks WHERE event_id=?
+        ORDER BY status='Done', priority, due, id""", (event,)).fetchall()
+    if not rows:
+        st.info("No tasks assigned for this event.")
+        return
+
+    active = [r for r in rows if r["status"] != "Done"]
+    late = {r["id"] for r in active if r["due"] < today.isoformat()}
+    a, b, c = st.columns(3)
+    a.metric("Open", len(active))
+    b.metric("Overdue", len(late))
+    c.metric("Completed", len(rows) - len(active))
+    view = st.selectbox("Show tasks", ["All", "Overdue"] + states)
+    for row in rows:
+        tid = row["id"]
+        if view not in ("All", row["status"]) and not (view == "Overdue" and tid in late):
+            continue
+        with st.form(f"task_{event}_{tid}_{row['status']}"):
+            st.text(f"#{tid} · {row['title']}")
+            st.caption(f"{row['priority']} · Due {row['due']}" +
+                       (" · Overdue" if tid in late else ""))
+            st.text(row["owner"])
+            status = st.selectbox("Task status", states, index=states.index(row["status"]),
+                                  key=f"status_{event}_{tid}_{row['status']}")
+            if st.form_submit_button("Save status"):
+                with db:
+                    db.execute("UPDATE response_tasks SET status=? WHERE id=? AND event_id=?",
+                               (status, tid, event))
+                st.rerun()
