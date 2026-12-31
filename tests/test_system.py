@@ -21,15 +21,19 @@ from unittest.mock import patch, MagicMock
 PROJECT_ROOT = Path(__file__).parent.parent.resolve()
 sys.path.insert(0, str(PROJECT_ROOT))
 
-# ── Override database path BEFORE any import ──
-TEST_DB_DIR = PROJECT_ROOT / "tests"
-TEST_DB_PATH = TEST_DB_DIR / "disaster_test.db"
-os.environ["DISASTER_TEST_DB"] = str(TEST_DB_PATH)
+# Isolate tests even when another test has already imported the DB module.
+import threading
+import database.db_manager as dbm
+from unittest import addModuleCleanup
 
-# Patch settings before importing modules
-import config.settings as settings
-settings.SQLITE_DB_PATH = str(TEST_DB_PATH)
-settings.DATABASE_PATH = TEST_DB_PATH
+
+def setUpModule():
+    for attr, replacement in (("_local", threading.local()),
+                              ("SQLITE_DB_PATH", ":memory:")):
+        override = patch.object(dbm, attr, replacement)
+        override.start()
+        addModuleCleanup(override.stop)
+
 
 # Now import modules
 from database.db_manager import (
@@ -53,9 +57,6 @@ def _reset_test_db():
         except Exception:
             pass
         dbm._local.connection = None
-    # Remove old file
-    if TEST_DB_PATH.exists():
-        TEST_DB_PATH.unlink()
     # Reinitialize
     initialize_database()
 
@@ -1044,11 +1045,6 @@ def tearDownModule():
         except Exception:
             pass
         dbm._local.connection = None
-    if TEST_DB_PATH.exists():
-        try:
-            TEST_DB_PATH.unlink()
-        except Exception:
-            pass
 
 
 if __name__ == "__main__":

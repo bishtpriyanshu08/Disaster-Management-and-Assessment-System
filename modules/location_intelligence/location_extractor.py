@@ -296,11 +296,14 @@ class LocationExtractor:
                     """INSERT INTO geographical_locations 
                        (event_id, location_name, state, district, latitude, longitude,
                         location_type, geocoding_status, geocoding_source, confidence_score)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (
+                         SELECT 1 FROM geographical_locations WHERE event_id=? AND location_name=?
+                         AND latitude=? AND longitude=?)""",
                     (event_id, resolved["name"], resolved.get("state", ""),
                      resolved.get("district", ""), resolved["latitude"], resolved["longitude"],
                      loc["type"], resolved["geocoding_status"],
-                     resolved.get("geocoding_source", ""), resolved.get("confidence_score", 0))
+                     resolved.get("geocoding_source", ""), resolved.get("confidence_score", 0),
+                     event_id, resolved["name"], resolved["latitude"], resolved["longitude"])
                 )
             results.append({**loc, **resolved})
 

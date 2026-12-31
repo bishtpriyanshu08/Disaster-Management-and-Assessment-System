@@ -12,6 +12,13 @@ def render_event_management():
     page_header("Disaster Event Management",
                 "Create, edit, and manage disaster events across India", "📋")
 
+    if st.session_state.get("task_focus") and st.session_state.get("selected_event_id"):
+        if st.button("Back to event management"):
+            st.session_state.task_focus = False
+            st.rerun()
+        _response_tasks()
+        return
+
     tab1, tab2, tab3, tasks = st.tabs(["Create Event", "Edit Event", "All Events", "Response Tasks"])
 
     with tab1:
@@ -49,7 +56,9 @@ def render_event_management():
                         description=description,
                         start_date=start_date.strftime("%Y-%m-%d"),
                         status=status)
-                    st.success(f"✅ Created event: **{eid}**")
+                    st.session_state.new_event = eid
+                    st.session_state.notice = f"Created {eid}"
+                    st.session_state.destination = "🏠 Disaster Overview"
                     st.rerun()
 
         # Quick demo
@@ -59,7 +68,8 @@ def render_event_management():
                 from modules.orchestration.demo_data import DemoDataGenerator
                 gen = DemoDataGenerator()
                 eid = gen.generate_complete_demo()
-                st.success(f"Demo scenario created: **{eid}**")
+                st.session_state.new_event = eid
+                st.session_state.destination = "🏠 Disaster Overview"
                 st.rerun()
 
     with tab2:
@@ -81,7 +91,7 @@ def render_event_management():
                 edit_lat = 28.6139
             if not (68.0 <= edit_lon <= 98.0):
                 edit_lon = 77.2090
-            with st.form("edit_event"):
+            with st.form(f"edit_event_{event_id}"):
                 c1, c2 = st.columns(2)
                 with c1:
                     new_status = st.selectbox("Status", DISASTER_STATUSES,
@@ -92,13 +102,16 @@ def render_event_management():
                     new_lat = st.number_input("Latitude", value=edit_lat, format="%.4f", min_value=6.0, max_value=37.0)
                     new_lon = st.number_input("Longitude", value=edit_lon, format="%.4f", min_value=68.0, max_value=98.0)
                 if st.form_submit_button("Update Event", use_container_width=True):
-                    em.update_event(event_id, {
+                    updated = em.update_event(event_id, {
                         "disaster_status": new_status,
                         "description": new_desc,
                         "latitude": new_lat,
                         "longitude": new_lon,
                     })
-                    st.success("Event updated!")
+                    if not updated:
+                        st.error("Could not update this event.")
+                        return
+                    st.session_state.notice = "Event updated"
                     st.rerun()
 
     with tab3:
@@ -115,27 +128,20 @@ def render_event_management():
 
     with tasks:
         if events:
-            _response_tasks(events)
+            _response_tasks()
         else:
             st.info("Create an event before assigning tasks.")
 
     disclaimer()
 
 
-def _response_tasks(events):
+def _response_tasks():
     from database.db_manager import get_connection
     from datetime import timezone, timedelta
 
     db = get_connection()
-    db.execute("""CREATE TABLE IF NOT EXISTS response_tasks (
-        id INTEGER PRIMARY KEY, event_id TEXT NOT NULL
-        REFERENCES disaster_events(event_id) ON DELETE CASCADE,
-        title TEXT NOT NULL, owner TEXT NOT NULL,
-        priority TEXT NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL
-    )""")
-    labels = {e["event_id"]: f"{e['district']} · {e['disaster_type']} · {e['event_id']}"
-              for e in events}
-    event = st.selectbox("Response event", list(labels), format_func=labels.get)
+    event = st.session_state.selected_event_id
+    st.caption(f"Tasks for {event} · Switch incident in the sidebar")
     today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
     states = ["Pending", "In progress", "Blocked", "Done"]
     with st.form(f"assign_{event}"):

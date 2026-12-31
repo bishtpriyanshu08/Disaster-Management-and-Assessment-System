@@ -143,6 +143,8 @@ class DisasterOrchestrator:
         pop = execute_query("SELECT COUNT(*) as c FROM population_datasets WHERE event_id=?",
                            (self.event_id,))
         if not pop or pop[0]["c"] == 0:
+            if not self.event or "[DEMONSTRATION DATA]" not in (self.event.get("description") or ""):
+                return {"error": "Population dataset missing. Add a dataset before estimating exposure."}
             if self.event:
                 analyzer.create_demo_population_data(
                     self.event["state"], self.event.get("district", ""), self.event_id)
@@ -204,7 +206,8 @@ class DisasterOrchestrator:
 
         # Update event status
         from database.db_manager import update_disaster_event
-        update_disaster_event(self.event_id, {"data_collection_status": "Complete"})
+        incomplete = any(result.get("error") for result in results.values())
+        update_disaster_event(self.event_id, {"data_collection_status": "Partial" if incomplete else "Complete"})
 
         logger.info(f"Full assessment complete for {self.event_id}")
         return results

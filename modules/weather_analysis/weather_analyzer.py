@@ -23,10 +23,30 @@ class WeatherAnalyzer:
     def fetch_weather(self, lat: float, lon: float) -> Dict[str, Any]:
         """Fetch current weather from OpenWeatherMap API."""
         if not OPENWEATHERMAP_API_KEY:
-            return {
-                "status": "unavailable",
-                "message": "OpenWeatherMap API key not configured. Set OPENWEATHERMAP_API_KEY in .env file. Free tier at https://openweathermap.org/api",
-            }
+            import requests
+            try:
+                result = requests.get("https://api.open-meteo.com/v1/forecast",
+                    params={"latitude": lat, "longitude": lon, "timezone": "UTC",
+                            "current": "temperature_2m,relative_humidity_2m,wind_speed_10m",
+                            "hourly":"precipitation", "past_days":1, "forecast_days":1},
+                    timeout=15)
+                result.raise_for_status()
+                data = result.json()
+                current = data["current"]
+                hourly = data["hourly"]
+                hour = current["time"][:13] + ":00"
+                rain = hourly["precipitation"][hourly["time"].index(hour)]
+                if None in (rain, current["temperature_2m"], current["wind_speed_10m"],
+                            current["relative_humidity_2m"]):
+                    raise ValueError("Incomplete observation")
+                return dict(status="live", data_status="Model estimate · UTC",
+                            temperature_c=current["temperature_2m"], wind_speed_kmh=current["wind_speed_10m"],
+                            humidity_percent=current["relative_humidity_2m"], rainfall_mm=rain,
+                            weather_condition=f"Precipitation for hour ending {hour} UTC",
+                            observation_timestamp=current["time"]+"Z",
+                            data_source="Open-Meteo · CC BY 4.0 · https://open-meteo.com/")
+            except (requests.RequestException, TypeError, ValueError, LookupError):
+                return {"status":"error", "message":"Open-Meteo unavailable or missing hourly data. Try again later."}
         try:
             import requests
             resp = requests.get(
@@ -47,8 +67,8 @@ class WeatherAnalyzer:
                     "data_source": "OpenWeatherMap API (Live)",
                 }
             return {"status": "error", "message": f"HTTP {resp.status_code}"}
-        except Exception as e:
-            return {"status": "error", "message": str(e)}
+        except Exception:
+            return {"status": "error", "message": "Weather request failed. Check provider settings."}
 
     def import_weather_data(self, data: Dict[str, Any], event_id: str) -> int:
         """Import weather data manually."""

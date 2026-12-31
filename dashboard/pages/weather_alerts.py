@@ -34,28 +34,23 @@ def render_weather_alerts():
             st.markdown(f"**Status:** {latest.get('data_status', 'N/A')}")
         else:
             st.info("No weather data available")
-            c1, c2 = st.columns(2)
-            with c1:
-                if st.button("🌦️ Generate Demo Weather"):
-                    from database.db_manager import execute_query
-                    event = execute_query("SELECT * FROM disaster_events WHERE event_id=?", (event_id,))
-                    if event:
-                        wa.create_demo_weather_data(event_id, event[0].get("city",""),
-                                                    event[0].get("disaster_type","Flood"),
-                                                    event[0].get("latitude",29.2), event[0].get("longitude",79.5))
-                        st.success("Demo weather data added!")
+        from database.db_manager import get_disaster_event
+        event = get_disaster_event(event_id)
+        if "[DEMONSTRATION DATA]" not in (event.get("description") or ""):
+            st.caption("Current conditions at the incident point. Coordinates are sent to the weather provider. This is not historical weather.")
+            if st.button("Refresh current weather"):
+                if event["latitude"] is None or event["longitude"] is None:
+                    st.warning("Set the incident location first.")
+                else:
+                    result = wa.fetch_weather(event["latitude"], event["longitude"])
+                    if result.get("status") == "live":
+                        result.update(location_name=event["city"] or event["district"],
+                                      latitude=event["latitude"], longitude=event["longitude"])
+                        wa.import_weather_data(result, event_id)
+                        st.session_state.pop("verification_result", None)
                         st.rerun()
-            with c2:
-                if st.button("🌐 Fetch Live Weather"):
-                    event = execute_query("SELECT * FROM disaster_events WHERE event_id=?", (event_id,))
-                    if event and event[0].get("latitude"):
-                        result = wa.fetch_weather(event[0]["latitude"], event[0]["longitude"])
-                        if result.get("status") == "live":
-                            wa.import_weather_data(result, event_id)
-                            st.success("Live weather data fetched!")
-                            st.rerun()
-                        else:
-                            st.warning(result.get("message", "API not available"))
+                    else:
+                        st.warning(result["message"])
 
     with tab2:
         alerts = summary.get("government_alerts", [])
@@ -73,15 +68,6 @@ def render_weather_alerts():
                 st.markdown("---")
         else:
             st.info("No government alerts")
-            if st.button("📢 Generate Demo Alerts"):
-                from database.db_manager import execute_query
-                event = execute_query("SELECT * FROM disaster_events WHERE event_id=?", (event_id,))
-                if event:
-                    wa.create_demo_alerts(event_id, event[0].get("disaster_type","Flood"),
-                                         event[0]["state"], event[0].get("district",""))
-                    st.success("Demo alerts created!")
-                    st.rerun()
-
     with tab3:
         risk = summary.get("risk_assessment", {})
         if risk.get("risk_level") != "Unknown":

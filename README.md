@@ -8,6 +8,8 @@ An AI-powered disaster intelligence platform combining satellite remote sensing,
 
 ## Earth Review
 
+[Five-minute demonstration and viva guide](docs/VIVA_DEMO.md)
+
 [Run the offline Rishikesh example, compare Sentinel-2 dates and review building pairs](docs/EARTH_REVIEW.md). Includes model results and limitations.
 
 ## Features

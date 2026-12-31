@@ -40,14 +40,8 @@ def render_disaster_verification():
     from modules.disaster_verification.verification_engine import DisasterVerificationEngine
     engine = DisasterVerificationEngine()
 
-    if st.button("🔍 Run Verification Analysis", use_container_width=True, type="primary"):
-        with st.spinner("Cross-referencing 6 data sources..."):
-            st.session_state["verification_result"] = engine.verify_disaster(event_id)
-
-    result = st.session_state.get("verification_result")
-    if not result:
-        result = engine.verify_disaster(event_id)
-        st.session_state["verification_result"] = result
+    st.caption("Recomputed from stored records. A model score is not official confirmation.")
+    result = engine.verify_disaster(event_id)
 
     if result.get("status") == "error":
         st.error(result.get("message", "Verification failed"))

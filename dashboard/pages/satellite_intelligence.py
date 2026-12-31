@@ -119,7 +119,9 @@ def render_satellite_intelligence():
                             st.session_state["cd_post_path"] = saved_pair["latest_path"]
                             st.session_state["cd_pre_id"] = saved_pair.get("older_id", 0)
                             st.session_state["cd_post_id"] = saved_pair.get("latest_id", 0)
-                            st.success("Pair loaded. Open Change Detection and run the comparison.")
+                            st.session_state.cd_event = event_id
+                            st.session_state.destination = "🔄 Change Detection"
+                            st.rerun()
                     st.caption(saved_pair.get("note", ""))
 
                 if view_mode.startswith("Regional") and st.button("🛰️ Fetch Bhuvan Satellite Image", use_container_width=True, type="primary"):

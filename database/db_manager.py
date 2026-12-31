@@ -94,6 +94,19 @@ CREATE TABLE IF NOT EXISTS disaster_events (
 );
 
 -- ============================================================
+CREATE TABLE IF NOT EXISTS response_tasks (
+        id INTEGER PRIMARY KEY, event_id TEXT NOT NULL
+        REFERENCES disaster_events(event_id) ON DELETE CASCADE,
+        title TEXT NOT NULL, owner TEXT NOT NULL,
+        priority TEXT NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL
+    );
+CREATE TABLE IF NOT EXISTS field_reviews (
+    id INTEGER PRIMARY KEY, event_id TEXT NOT NULL REFERENCES disaster_events(event_id) ON DELETE CASCADE,
+    created TEXT DEFAULT CURRENT_TIMESTAMP, scene_a TEXT NOT NULL, scene_b TEXT NOT NULL,
+    latitude REAL, longitude REAL, clear_pct REAL, persistent_ha REAL, possible_ha REAL,
+    note TEXT NOT NULL, bundle BLOB NOT NULL,
+    UNIQUE(event_id,scene_a,scene_b,latitude,longitude)
+);
 -- DATA SOURCES
 -- ============================================================
 CREATE TABLE IF NOT EXISTS data_sources (
@@ -556,6 +569,9 @@ def generate_event_id() -> str:
     conn = get_connection()
     result = conn.execute("SELECT COUNT(*) as cnt FROM disaster_events").fetchone()
     count = result[0] + 1 if result else 1
+    while conn.execute("SELECT 1 FROM disaster_events WHERE event_id=?",
+                       (f"DISASTER_EVENT_{count:03d}",)).fetchone():
+        count += 1
     return f"DISASTER_EVENT_{count:03d}"
 
 
@@ -864,6 +880,12 @@ def insert_priority(priority_data: Dict[str, Any]) -> int:
         json.dumps(priority_data.get("data_sources", [])),
         priority_data.get("verification_status", "AI Generated Prediction"),
     )
+    # Replaying an unchanged analysis must not inflate dashboard counts.
+    columns = query.split("(", 1)[1].split(")", 1)[0].split(",")
+    match = " AND ".join(column.strip() + " IS ?" for column in columns)
+    existing = execute_query(f"SELECT priority_id FROM emergency_priorities WHERE {match} LIMIT 1", params)
+    if existing:
+        return existing[0]["priority_id"]
     return execute_insert(query, params)
 
 
@@ -890,6 +912,12 @@ def insert_recommendation(rec_data: Dict[str, Any]) -> int:
         rec_data.get("requires_human_verification", 1),
         rec_data.get("recommendation_type", "General"),
     )
+    # Replaying an unchanged analysis must not inflate dashboard counts.
+    columns = query.split("(", 1)[1].split(")", 1)[0].split(",")
+    match = " AND ".join(column.strip() + " IS ?" for column in columns)
+    existing = execute_query(f"SELECT recommendation_id FROM ai_recommendations WHERE {match} LIMIT 1", params)
+    if existing:
+        return existing[0]["recommendation_id"]
     return execute_insert(query, params)
 
 

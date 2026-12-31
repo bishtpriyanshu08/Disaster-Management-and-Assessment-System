@@ -149,15 +149,52 @@ def show_pair(point, day, pair):
         water_map(mask, pre[4:], point)
     for col, (name, arr) in zip(st.columns(3), images.items()):
         col.download_button("Download "+name, png(arr), name+".png", "image/png")
+    info.update(clear_pct=round(float(100*np.mean(mask!=255)),2),
+                persistent_ha=float(np.sum(mask==1)/100), possible_ha=float(np.sum(mask==2)/100),
+                acquired_utc=[f["properties"]["datetime"] for f in pair])
+    bundle = export(images, info, mask, pre[4:])
     st.download_button("Download evidence ZIP · PNGs, GeoTIFF and metadata",
-                       export(images, info, mask, pre[4:]), "review.zip", "application/zip")
+                       bundle, "review.zip", "application/zip")
+    eid = st.session_state.get("selected_event_id")
+    if eid and day:
+        from database.db_manager import get_connection, get_disaster_event
+        event = get_disaster_event(eid)
+        st.subheader(f"Attach observations to {eid}")
+        st.caption(f"{event['district']} · {event['state']} · {event['disaster_start_date']} · Selected point {point}")
+        if str(day) != event["disaster_start_date"]:
+            st.warning("The selected review date differs from the incident start date.")
+        with st.form("archive_review"):
+            note = st.text_input("Review note", max_chars=350)
+            checked = st.checkbox("I checked the location and acquisition times for this incident")
+            if st.form_submit_button("Save to incident"):
+                if not checked or not note.strip():
+                    st.warning("Confirm the scene pair and add a review note.")
+                else:
+                    db = get_connection()
+                    with db:
+                        cursor = db.execute("""INSERT INTO field_reviews
+                            (event_id,scene_a,scene_b,latitude,longitude,clear_pct,persistent_ha,possible_ha,note,bundle)
+                            VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+                            (eid, *info["scenes"], *point, info["clear_pct"], info["persistent_ha"],
+                             info["possible_ha"], note.strip(), bundle))
+                    if cursor.rowcount:
+                        st.success("Saved. The comparison is available under Reports & Export.")
+                    else:
+                        st.info("This incident already includes the same point and scene pair.")
 
 
 def satellite():
     point = locate()
     a, b = st.columns(2)
     today = date.today()
-    day = a.date_input("First possible impact date", today-timedelta(days=14), max_value=today)
+    initial = today-timedelta(days=14)
+    eid = st.session_state.get("selected_event_id")
+    if eid:
+        from database.db_manager import get_disaster_event
+        start = get_disaster_event(eid).get("disaster_start_date")
+        if start:
+            initial = min(date.fromisoformat(start[:10]), today)
+    day = a.date_input("First possible impact date", initial, max_value=today, key=f"review_day_{eid}")
     span = b.selectbox("Days on each side", [14, 30, 60])
     key = point, day, span
     if st.button("Find Sentinel-2 scenes", type="primary"):
@@ -232,7 +269,7 @@ def building():
 
 def render():
     page_header("Earth Review", "Compare dated imagery and inspect possible damage", "🌏")
-    mode = st.radio("Evidence type", ["Satellite history", "Rishikesh offline", "Building pair"], horizontal=True)
+    mode = st.radio("Evidence type", ["Satellite history", "Rishikesh offline", "Building pair"], horizontal=True, key="review_mode")
     try:
         if mode == "Satellite history":
             satellite()

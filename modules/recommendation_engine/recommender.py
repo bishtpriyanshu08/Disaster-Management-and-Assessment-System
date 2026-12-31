@@ -30,7 +30,7 @@ class RecommendationEngine:
         event = event[0]
 
         sat_analysis = execute_query(
-            "SELECT * FROM satellite_analysis_results WHERE event_id=? ORDER BY analysis_date DESC LIMIT 1",
+            "SELECT * FROM satellite_analysis_results WHERE event_id=? AND analysis_type <> 'Water screen' ORDER BY analysis_date DESC LIMIT 1",
             (event_id,))
         pop_exposure = execute_query(
             "SELECT * FROM population_exposure_results WHERE event_id=? ORDER BY calculated_at DESC LIMIT 1",

@@ -70,40 +70,10 @@ class DemoDataGenerator:
         # 8. Run NLP analysis
         from modules.orchestration.orchestrator import DisasterOrchestrator
         orch = DisasterOrchestrator(event_id)
-        try:
-            orch.run_nlp_analysis()
-        except Exception as e:
-            logger.warning(f"NLP analysis during demo: {e}")
-
-        # 9. Run location extraction
-        try:
-            orch.run_location_extraction()
-        except Exception as e:
-            logger.warning(f"Location extraction during demo: {e}")
-
-        # 10. Run population exposure
-        try:
-            orch.run_population_analysis()
-        except Exception as e:
-            logger.warning(f"Population analysis during demo: {e}")
-
-        # 11. Calculate priorities
-        try:
-            orch.run_priority_assessment()
-        except Exception as e:
-            logger.warning(f"Priority calculation during demo: {e}")
-
-        # 12. Generate recommendations
-        try:
-            orch.run_recommendations()
-        except Exception as e:
-            logger.warning(f"Recommendations during demo: {e}")
-
-        from database.db_manager import update_disaster_event
-        update_disaster_event(event_id, {
-            "data_collection_status": "Complete",
-            "disaster_status": "Active",
-        })
+        results = orch.run_full_assessment()
+        for name, result in results.items():
+            if result.get("error"):
+                logger.warning("Demo step %s failed: %s", name, result["error"])
 
         logger.info(f"Complete demo scenario generated: {event_id}")
         return event_id

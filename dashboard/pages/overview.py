@@ -1,189 +1,140 @@
-"""Dashboard Page 1: Disaster Overview — Professional Command Center"""
+"""Incident workspace and guided classroom walkthrough."""
+from html import escape
+
 import streamlit as st
-import sys
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-from dashboard.theme import page_header, stat_card, stat_row, section_header, alert_banner, disclaimer, status_dot, priority_badge
+
+from database.db_manager import execute_query, get_disaster_event
+from modules.disaster_events.event_manager import EventManager
+
+
+def go(label, mode=None):
+    st.session_state.navigation = label
+    st.session_state.task_focus = mode == "tasks"
+    if mode and mode != "tasks":
+        st.session_state.review_mode = mode
+
+
+def launch_demo():
+    from modules.orchestration.demo_data import DemoDataGenerator
+    st.session_state.new_event = DemoDataGenerator().generate_complete_demo()
+    st.rerun()
+
+
+def heading(title, sub, kicker):
+    st.markdown(f"""
+    <div style="background:linear-gradient(115deg,#09263c,#105952);padding:28px 30px;
+                color:white;border-radius:16px;margin-bottom:20px">
+        <div style="font-size:12px;letter-spacing:2px;color:#94ead2;font-weight:650">{escape(kicker)}</div>
+        <div style="font-weight:700;font-size:clamp(24px,3vw,36px);margin:6px 0">{escape(title)}</div>
+        <div style="color:#d3e6ec;font-size:15px">{escape(sub)}</div>
+    </div>""", unsafe_allow_html=True)
+
+
+def start():
+    heading("Disaster assessment", "Compare satellite observations, investigate changes and assign field checks.",
+            "INDIA   /   INCIDENT WORKSPACE")
+    left, right = st.columns([1.35, 1])
+    with left:
+        with st.container(border=True):
+            st.subheader("Rishikesh · River baseline")
+            st.caption("SENTINEL-2   /   09–14 MAR 2024   /   4 × 4 KM")
+            from modules.change_detection.scenes import example
+            for col, scene, label in zip(st.columns(2), example(), ["09 Mar", "14 Mar"]):
+                col.image(scene[0], caption=label, use_container_width=True)
+            st.write("Can a model distinguish a river from new flooding? Inspect two dates and download the evidence.")
+            st.button("Compare offline", type="primary", on_click=go,
+                      args=("🌏 Earth Review", "Rishikesh offline"), use_container_width=True)
+            st.caption("Contains modified Copernicus Sentinel data 2024.")
+    with right:
+        with st.container(border=True):
+            st.subheader("Start an assessment")
+            st.write("Select your area on the map or locate a geotagged image. Then create an incident using that point.")
+            st.button("Choose location", on_click=go, args=("🌏 Earth Review", "Satellite history"), use_container_width=True)
+            st.button("Create incident", on_click=go, args=("📋 Event Management",), use_container_width=True)
+        with st.container(border=True):
+            st.subheader("Haldwani · Response exercise")
+            st.write("Explore a simulated flood with 30 reports, weather, shelters and road access.")
+            if st.button("Generate training incident", use_container_width=True):
+                with st.spinner("Preparing simulated incident…"):
+                    launch_demo()
 
 
 def render_overview():
     event_id = st.session_state.get("selected_event_id")
-
     if not event_id:
-        page_header("AI Disaster Intelligence System",
-                     "India's Integrated Emergency Response Platform", "🛡️")
-        st.markdown("---")
-
-        # Welcome cards
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            st.markdown(stat_card("🛰️", "Satellite", "Analysis & Flood Detection", "blue"), unsafe_allow_html=True)
-        with c2:
-            st.markdown(stat_card("🧠", "NLP", "Disaster Report Classification", "purple"), unsafe_allow_html=True)
-        with c3:
-            st.markdown(stat_card("📍", "GIS", "Geospatial Intelligence", "green"), unsafe_allow_html=True)
-        with c4:
-            st.markdown(stat_card("🚨", "Priority", "Emergency Response Engine", "red"), unsafe_allow_html=True)
-
-        st.markdown("")
-        alert_banner("Create a disaster event in <strong>Event Management</strong> to begin, "
-                     "or click <strong>Generate Demo Scenario</strong> for a demonstration.", "info")
-
-        col1, col2 = st.columns(2)
-        with col1:
-            section_header("🎯", "System Capabilities")
-            st.markdown("""
-            | Module | Technology | Purpose |
-            |--------|-----------|---------|
-            | Satellite Analysis | U-Net, OpenCV | Flood segmentation from SAR imagery |
-            | NLP Intelligence | TF-IDF + Logistic Regression | Classify disaster reports (10 categories) |
-            | Location Engine | spaCy NER + India Gazetteer | Extract & geocode locations from text |
-            | Bhuvan Integration | ISRO WMS API | Indian satellite imagery overlay |
-            | Population Analysis | Census 2011 | Estimate exposed population |
-            | Weather Monitoring | IMD / OpenWeatherMap | Extreme weather risk scoring |
-            | Infrastructure | OSM + Manual | Hospitals, shelters, roads |
-            | Verification Engine | Multi-source | Cross-validate disaster with 6 sources |
-            """)
-
-        with col2:
-            section_header("📡", "Data Sources")
-            sources = [
-                ("🛰️ ISRO Bhuvan / Bhoonidhi", "Indian satellite imagery"),
-                ("🛰️ Copernicus / Sentinel", "SAR & optical imagery"),
-                ("🌐 NASA Earthdata / USGS", "Landsat, global imagery"),
-                ("📊 Census of India 2011", "Population data"),
-                ("🗺️ OpenStreetMap", "Infrastructure, roads, facilities"),
-                ("🌦️ IMD / OpenWeatherMap", "Weather & warnings"),
-                ("📢 NDMA SACHET", "Government disaster alerts"),
-                ("📱 Social Media / CSV", "Disaster reports import"),
-            ]
-            for icon_name, desc in sources:
-                st.markdown(f"- **{icon_name}** — {desc}")
-
-        disclaimer()
+        start()
         return
-
-    # ── Active Event Overview ──
-    from modules.disaster_events.event_manager import EventManager
-    em = EventManager()
-    event = em.get_event(event_id)
+    event = get_disaster_event(event_id)
     if not event:
-        st.error("Event not found")
+        st.warning("Incident unavailable. Select another incident.")
         return
+    place = event.get("city") or event.get("district") or event["state"]
+    heading(f"{place} · {event['disaster_type']}",
+            f"{event['state']}   /   {event.get('disaster_start_date') or 'Date unknown'}   /   {event['disaster_status']}",
+            f"INCIDENT   /   {event_id}")
+    manager = EventManager()
+    stats = manager.get_event_statistics(event_id)
+    tasks = execute_query("""SELECT title, owner, priority, due, status FROM response_tasks
+        WHERE event_id=? ORDER BY status='Done', due, priority""", (event_id,))
+    reviews = execute_query("""SELECT created, possible_ha, clear_pct, note FROM field_reviews
+        WHERE event_id=? ORDER BY id DESC""", (event_id,))
+    for col, (label, count) in zip(st.columns(4), [
+        ("Field reports", stats["total_reports"]), ("Satellite reviews", len(reviews)),
+        ("Shelters", stats["shelters"]), ("Open tasks", sum(t["status"] != "Done" for t in tasks))]):
+        with col.container(border=True):
+            st.metric(label, count)
 
-    stats = em.get_event_statistics(event_id)
-    completeness = em.get_data_completeness(event_id)
-
-    # Page header with event info
-    status = event.get("disaster_status", "Active")
-    page_header(
-        f"{event['disaster_type']} — {event.get('city', event.get('district', ''))}",
-        f"Event {event_id} · {event.get('district', '')}, {event['state']} · Status: {status}",
-        "🎯"
-    )
-
-    # Key metrics row
-    stat_row([
-        stat_card("📋", stats.get("total_reports", 0), "Total Reports", "blue"),
-        stat_card("🆘", stats.get("rescue_reports", 0), "Rescue Alerts", "red"),
-        stat_card("🏥", stats.get("medical_reports", 0), "Medical Cases", "orange"),
-        stat_card("🛰️", stats.get("satellite_images", 0), "Sat. Images", "purple"),
-        stat_card("🏥", stats.get("hospitals", 0), "Hospitals", "green"),
-        stat_card("📊", f'{completeness.get("overall_percentage", 0)}%', "Data Complete", "blue"),
-    ])
-
-    st.markdown("")
-
-    # Two-column layout: Data Status + Priority + Verification
-    col_left, col_right = st.columns([1, 1])
-
-    with col_left:
-        section_header("📊", "Data Collection Status")
-        for key, status_val in completeness.items():
-            if key == "overall_percentage":
-                continue
-            icon = "✅" if status_val in ("Available", "Complete") else "⬜"
-            st.markdown(f"{icon} **{key.replace('_', ' ').title()}**: {status_val}")
-
-        # Verification status
-        st.markdown("")
-        section_header("✅", "Disaster Verification")
-        try:
-            from modules.disaster_verification.verification_engine import DisasterVerificationEngine
-            engine = DisasterVerificationEngine()
-            vr = engine.verify_disaster(event_id)
-            vstatus = vr.get("verification_status", "UNVERIFIED")
-            vconf = vr.get("overall_confidence", 0)
-            colors = {"CONFIRMED": "#16A34A", "LIKELY": "#EA580C",
-                      "POSSIBLE": "#D97706", "UNVERIFIED": "#94A3B8"}
-            st.markdown(f"""
-            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:1rem;margin-top:0.5rem;">
-                <div style="font-size:1.3rem;font-weight:800;color:{colors.get(vstatus, '#94A3B8')};">{vstatus}</div>
-                <div style="font-size:0.85rem;color:#6B7B8D;margin-top:4px;">
-                    Confidence: {vconf:.0%} · {vr.get('data_sources_confirming', 0)}/{vr.get('data_sources_checked', 0)} sources confirm
-                </div>
-                <div style="font-size:0.8rem;color:#475569;margin-top:6px;">{vr.get('summary', '')}</div>
-            </div>
-            """, unsafe_allow_html=True)
-        except Exception as e:
-            st.info(f"Verification unavailable: {e}")
-
-    with col_right:
-        section_header("🚨", "Emergency Priorities")
-        from database.db_manager import execute_query
-        priorities = execute_query(
-            "SELECT priority_level, COUNT(*) as c FROM emergency_priorities WHERE event_id=? GROUP BY priority_level",
-            (event_id,))
-        if priorities:
-            for p in priorities:
-                level = p["priority_level"]
-                st.markdown(f"{priority_badge(level)} **{p['c']}** location(s)",
-                            unsafe_allow_html=True)
-        else:
-            st.info("Run assessment to calculate priorities")
-
-        st.markdown("")
-        section_header("📢", "Government Alerts")
-        alerts = execute_query(
-            "SELECT * FROM government_alerts WHERE event_id=? ORDER BY issued_date DESC LIMIT 3",
-            (event_id,))
-        if alerts:
-            for a in alerts:
-                sev = a.get("severity", "")
-                if "Red" in sev:
-                    alert_banner(f"<strong>{sev}</strong>: {a.get('title', 'Alert')}", "critical")
-                elif "Orange" in sev:
-                    alert_banner(f"<strong>{sev}</strong>: {a.get('title', 'Alert')}", "high")
-                else:
-                    alert_banner(f"<strong>{sev}</strong>: {a.get('title', 'Alert')}", "info")
-        else:
-            st.info("No government alerts")
-
-    # Quick actions
-    st.markdown("---")
-    section_header("⚡", "Quick Actions")
-    qa1, qa2, qa3, qa4 = st.columns(4)
-    with qa1:
-        if st.button("🔄 Run Full Assessment", use_container_width=True, type="primary"):
-            with st.spinner("Running full assessment pipeline..."):
+    for col, (name, target) in zip(st.columns(4), [
+        ("01   Inspect map", "🗺️ Interactive GIS Map"), ("02   Compare dates", "🌏 Earth Review"),
+        ("03   Verify evidence", "✅ Disaster Verification"), ("04   Export report", "📄 Reports & Export")]):
+        col.button(name, on_click=go, args=(target,), use_container_width=True)
+    left, right = st.columns([1.2,1])
+    with left:
+        with st.container(border=True):
+            st.subheader("Response tasks")
+            if tasks:
+                completed = sum(t["status"] == "Done" for t in tasks)
+                st.progress(completed/len(tasks), text=f"{completed} of {len(tasks)} completed")
+                st.dataframe(tasks, hide_index=True, use_container_width=True)
+            else:
+                st.caption("No field checks assigned yet.")
+            st.button("Manage tasks", on_click=go, args=("📋 Event Management","tasks"), use_container_width=True)
+        with st.container(border=True):
+            st.subheader("Satellite reviews")
+            if reviews:
+                st.dataframe(reviews, hide_index=True, use_container_width=True)
+                st.caption("Possible new water in hectares. Review with local evidence.")
+            else:
+                st.caption("Save a dated comparison in Earth Review to attach evidence.")
+        with st.expander("Alerts and priorities", expanded=True):
+            for item in execute_query("SELECT severity, title FROM government_alerts WHERE event_id=? ORDER BY issued_date DESC LIMIT 3", (event_id,)):
+                st.text(f"{item['severity']} · {item['title']}")
+            priorities = execute_query("""SELECT location_name, priority_level, priority_score
+                FROM emergency_priorities WHERE event_id=? ORDER BY priority_score DESC LIMIT 5""", (event_id,))
+            if priorities:
+                st.dataframe(priorities, hide_index=True, use_container_width=True)
+            elif not stats['government_alerts']:
+                st.caption("No alerts or priorities recorded.")
+    with right:
+        with st.container(border=True):
+            st.subheader("Assessment coverage")
+            coverage = manager.get_data_completeness(event_id)
+            pct = coverage.pop("overall_percentage")
+            st.progress(pct/100, text=f"{pct}% of inputs and analyses present")
+            st.caption("Availability only. This percentage does not measure prediction accuracy.")
+            for key, value in coverage.items():
+                col, status = st.columns([2,1])
+                col.write(key.replace("_", " ").capitalize())
+                status.write(value)
+            if st.button("Run assessment", type="primary", use_container_width=True):
                 from modules.orchestration.orchestrator import DisasterOrchestrator
-                orch = DisasterOrchestrator(event_id)
-                results = orch.run_full_assessment()
-                st.success("Assessment complete!")
-                st.rerun()
-    with qa2:
-        if st.button("📊 Generate Demo Data", use_container_width=True):
-            with st.spinner("Generating demonstration scenario..."):
-                from modules.orchestration.demo_data import DemoDataGenerator
-                gen = DemoDataGenerator()
-                new_id = gen.generate_complete_demo()
-                st.success(f"Demo created: {new_id}")
-                st.rerun()
-    with qa3:
-        if st.button("✅ Verify Disaster", use_container_width=True):
-            st.info("Go to **Disaster Verification** page for full analysis")
-    with qa4:
-        if st.button("📄 Export Report", use_container_width=True):
-            st.info("Go to **Reports & Export** page")
-
-    disclaimer()
+                with st.spinner("Processing reports, locations, exposure, priorities and recommendations…"):
+                    results = DisasterOrchestrator(event_id).run_full_assessment()
+                    st.session_state.assessment_result = {k:v.get("error") for k,v in results.items()}
+                    st.session_state.pop("verification_result", None)
+                    st.rerun()
+            for step, error in st.session_state.get("assessment_result", {}).items():
+                if error:
+                    st.warning(f"{step.title()} · {error}")
+                else:
+                    st.caption(f"✓ {step.title()} completed")

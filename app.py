@@ -50,38 +50,41 @@ with st.sidebar:
 
     # Navigation groups
     st.markdown('<div style="font-size:0.7rem;color:#64748B;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px;">Command Center</div>', unsafe_allow_html=True)
+    if "destination" in st.session_state:
+        st.session_state.navigation = st.session_state.pop("destination")
     page = st.radio(
         "Navigation",
         [
             "🏠 Disaster Overview",
             "📋 Event Management",
-            "──────────────",
             "🌏 Earth Review",
             "🛰️ Satellite Intelligence",
             "🌊 AI Flood Detection",
             "🔄 Change Detection",
-            "──────────────",
             "📝 NLP Intelligence",
             "📍 Location Intelligence",
             "🏚️ AI Damage Assessment",
-            "──────────────",
             "👥 Population Exposure",
             "🌦️ Weather & Alerts",
             "🏗️ Infrastructure",
             "🗺️ Interactive GIS Map",
-            "──────────────",
             "🚨 Emergency Priority",
             "✅ Disaster Verification",
             "💡 AI Recommendations",
-            "──────────────",
             "🤖 AI Model Center",
             "📊 Data Sources",
             "📄 Reports & Export",
         ],
-        index=0,
+        index=0, key="navigation",
         label_visibility="collapsed",
     )
     st.markdown("---")
+
+    if page != "📋 Event Management":
+        st.session_state.task_focus = False
+    if page != "📄 Reports & Export":
+        st.session_state.pop("pdf_report_bytes", None)
+        st.session_state.pop("text_summary", None)
 
     # Event selector
     from database.db_manager import get_all_disaster_events
@@ -90,12 +93,19 @@ with st.sidebar:
 
     if event_options:
         st.markdown('<div style="font-size:0.7rem;color:#64748B;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px;">Active Event</div>', unsafe_allow_html=True)
+        preferred = st.session_state.pop("new_event", st.session_state.get("selected_event_id"))
         selected_event_id = st.selectbox(
             "Event",
             options=list(event_options.keys()),
+            index=list(event_options).index(preferred) if preferred in event_options else 0,
+            key="event_picker",
             format_func=lambda x: event_options[x],
             label_visibility="collapsed",
         )
+        if selected_event_id != st.session_state.get("selected_event_id"):
+            for key in ("street_pair", "verification_result", "pdf_report_bytes", "text_summary",
+                        "cd_pre_path", "gis_pick", "review_point", "origin", "assessment_result"):
+                st.session_state.pop(key, None)
         st.session_state["selected_event_id"] = selected_event_id
 
         # Show event status indicator
@@ -130,6 +140,10 @@ with st.sidebar:
 # ============================================================
 # PAGE ROUTING
 # ============================================================
+if events and "[DEMONSTRATION DATA]" in (sel_event.get("description") or ""):
+    st.warning("Training exercise · Synthetic incident records. Do not use for dispatch.")
+if "notice" in st.session_state:
+    st.success(st.session_state.pop("notice"))
 # Skip separator entries
 if page.startswith("──"):
     page = "🏠 Disaster Overview"

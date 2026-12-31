@@ -77,23 +77,26 @@ class PopulationAnalyzer:
     def import_census_csv(self, csv_path: str, event_id: str) -> int:
         """Import population data from CSV."""
         import csv
-        with open(csv_path, 'r', encoding='utf-8') as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                execute_insert(
-                    """INSERT INTO population_datasets 
-                       (event_id, source_name, data_type, data_year, state, district,
-                        total_population, area_sqkm, population_density, verification_status)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (event_id, "Census CSV Import", "Administrative",
-                     int(row.get("year", 2011)),
-                     row.get("state", ""), row.get("district", ""),
-                     int(row.get("population", 0)),
-                     float(row.get("area_sqkm", 0)) if row.get("area_sqkm") else None,
-                     float(row.get("density", 0)) if row.get("density") else None,
-                     "Historical Dataset")
-                )
-        return 1
+        with open(csv_path, encoding="utf-8-sig") as stream:
+            rows = list(csv.DictReader(stream))
+        event = execute_query("SELECT state,district FROM disaster_events WHERE event_id=?", (event_id,))[0]
+        matches = [row for row in rows if all(
+            (row.get(k) or "").strip().casefold() == (event[k] or "").strip().casefold()
+            for k in ("state", "district"))]
+        if len(matches) != 1 or not event["district"]:
+            raise ValueError("Supply exactly one matching state and district row for this incident.")
+        row = matches[0]
+        try:
+            year, population, area = int(row["year"]), int(row["population"]), float(row["area_sqkm"])
+        except (KeyError, ValueError, TypeError) as exc:
+            raise ValueError("Check year, population and area_sqkm columns.") from exc
+        if not (1900 <= year <= datetime.now().year and 0 < population < 2**63 and math.isfinite(area) and area > 0):
+            raise ValueError("Provide a valid year, positive population and area.")
+        return execute_insert("""INSERT INTO population_datasets
+            (event_id,source_name,data_type,data_year,state,district,total_population,
+             area_sqkm,population_density,verification_status) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (event_id,"Census CSV Import","Administrative",year,event["state"],event["district"],
+             population,area,population/area,"User supplied"))
 
     def import_population_geotiff(self, tif_path: str, event_id: str) -> int:
         """Import WorldPop-style GeoTIFF population raster."""
@@ -157,7 +160,7 @@ class PopulationAnalyzer:
         """Calculate population exposure for a disaster event."""
         # Get population data for event
         pop_data = execute_query(
-            "SELECT * FROM population_datasets WHERE event_id=? ORDER BY data_year DESC LIMIT 1",
+            "SELECT * FROM population_datasets WHERE event_id=? ORDER BY dataset_id DESC LIMIT 1",
             (event_id,))
 
         if not pop_data:
@@ -165,22 +168,24 @@ class PopulationAnalyzer:
 
         pop = pop_data[0]
         total_pop = pop["total_population"] or 0
-        total_area = pop["area_sqkm"] or 1
+        total_area = pop["area_sqkm"]
+        if not total_area or total_area <= 0 or not total_pop:
+            return {"error": "District area or population missing."}
         density = total_pop / total_area
-
-        # Get flood analysis if available
+        basis = "User-supplied area"
         if affected_area_sqkm is None and flood_percentage is not None:
-            affected_area_sqkm = total_area * (flood_percentage / 100.0)
-        elif affected_area_sqkm is None:
-            # Try to get from satellite analysis
-            analyses = execute_query(
-                "SELECT * FROM satellite_analysis_results WHERE event_id=? ORDER BY analysis_date DESC LIMIT 1",
-                (event_id,))
-            if analyses:
-                flood_pct = analyses[0].get("flooded_percentage", 0)
-                affected_area_sqkm = total_area * (flood_pct / 100.0)
-            else:
-                affected_area_sqkm = total_area * 0.1  # Default 10% assumption
+            affected_area_sqkm = total_area * flood_percentage / 100
+            basis = "Supplied percentage"
+        if affected_area_sqkm is None:
+            if pop["verification_status"] != "Simulated Demonstration Data":
+                existing = execute_query("""SELECT * FROM population_exposure_results
+                    WHERE event_id=? AND dataset_id=? ORDER BY exposure_id DESC LIMIT 1""",
+                    (event_id,pop["dataset_id"]))
+                return existing[0] if existing else {"error": "Enter the affected area in Population Exposure."}
+            affected_area_sqkm = total_area * .1
+            basis = "DEMO assumption (10% of district)"
+        if not 0 <= affected_area_sqkm <= total_area:
+            return {"error": "Affected area must be within district area."}
 
         estimated_exposed = int(density * min(affected_area_sqkm, total_area))
         exposure_pct = round(estimated_exposed / total_pop * 100, 2) if total_pop > 0 else 0
@@ -191,7 +196,7 @@ class PopulationAnalyzer:
             "exposure_percentage": exposure_pct,
             "affected_area_sqkm": round(affected_area_sqkm, 2),
             "population_density": round(density, 2),
-            "calculation_method": "Administrative density-based approximation",
+            "calculation_method": f"{basis} · {affected_area_sqkm:.3f} km² × {density:.2f} people/km²",
             "data_year": pop.get("data_year", "Unknown"),
             "data_source": pop.get("source_name", "Unknown"),
             "limitations": (
@@ -225,8 +230,8 @@ class PopulationAnalyzer:
 
     def get_population_summary(self, event_id: str) -> Dict[str, Any]:
         """Get all population data for an event."""
-        datasets = execute_query("SELECT * FROM population_datasets WHERE event_id=?", (event_id,))
-        exposures = execute_query("SELECT * FROM population_exposure_results WHERE event_id=?", (event_id,))
+        datasets = execute_query("SELECT * FROM population_datasets WHERE event_id=? ORDER BY dataset_id", (event_id,))
+        exposures = execute_query("SELECT * FROM population_exposure_results WHERE event_id=? ORDER BY exposure_id", (event_id,))
         return {
             "datasets": datasets,
             "exposure_results": exposures,
