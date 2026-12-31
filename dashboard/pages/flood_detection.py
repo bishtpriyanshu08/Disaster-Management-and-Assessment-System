@@ -18,14 +18,7 @@ def render_flood_detection():
     with tab1:
         section_header("🛰️", "Earth Observation Flood Segmentation & Verification")
 
-        st.markdown("""
-        <div style="background:#DBEAFE;border:1px solid #93C5FD;border-radius:10px;padding:1rem;margin-bottom:1rem;font-size:0.85rem;">
-            <strong>How it works:</strong> A classifier trained on many blue-water and muddy-brown flood photos
-            checks the upload first. A photo is mapped only when it looks like those floods.
-            <br><strong>What is denied:</strong> Landslides, rocks, houses, and other scenes that do not show a water sheet.
-            Muddy or brown flood water is still accepted.
-        </div>
-        """, unsafe_allow_html=True)
+        st.warning("Single-scene experiment. Water may be permanent. Soil, shadows and roofs can cause errors. Open Earth Review for pre/post Sentinel-2 water screening.")
 
         input_mode = st.radio(
             "Select Input Source:",
@@ -50,34 +43,19 @@ def render_flood_detection():
             )
 
             if uploaded:
-                tmp_path = tmp_dir / uploaded.name
+                tmp_path = tmp_dir / Path(uploaded.name).name
                 with open(tmp_path, "wb") as f:
                     f.write(uploaded.getbuffer())
                 st.image(str(tmp_path), caption=uploaded.name, use_container_width=True)
 
                 compat = processor.check_compatibility(str(tmp_path), "flood_unet")
                 if compat.get("is_rejected"):
-                    st.caption(
-                        "This file does not look like a satellite product. "
-                        "Detection still runs, and it will map water only if a flood sheet is actually visible. "
-                        "Landslides, houses, and other photos are denied."
-                    )
-
-                scene_width = st.slider(
-                    "Ground width covered by this photo (km)",
-                    min_value=0.2, max_value=30.0, value=2.0, step=0.2,
-                    help="Used to turn the flooded share of the picture into square kilometres, restriction area, and a casualty range.",
-                    key="flood_scene_width",
-                )
-
+                    st.warning("Unsupported or unverified image. Interpret the demo with caution.")
+                save = event_id and st.checkbox("Save unverified water screen to this event")
                 if st.button("🌊 Run Flood Detection", use_container_width=True, type="primary"):
                     with st.spinner("Checking whether this image is a flood, then mapping the water..."):
                         result = detector.predict_from_file(str(tmp_path))
-                    if not result.get("rejected") and "impact" in result:
-                        result["impact"] = detector.estimate_impact(
-                            result.get("flooded_percentage", 0), scene_width_km=scene_width
-                        )
-                    _render_flood_results(result, str(tmp_path), event_id)
+                    _render_flood_results(result, str(tmp_path), event_id if save else None)
 
         else:
             # Instant test bench
@@ -146,7 +124,7 @@ def render_flood_detection():
                 with col_info:
                     if st.button("Run Flood Check on Landslide", use_container_width=True, type="primary"):
                         res = detector.predict_from_file(str(slide_path))
-                        _render_flood_results(res, str(slide_path), event_id)
+                        _render_flood_results(res, str(slide_path))
 
             elif "Optical Flood" in demo_choice:
                 flood_path = tmp_dir / "demo_optical_flood.png"
@@ -157,18 +135,9 @@ def render_flood_detection():
                     from PIL import Image
                     st.image(Image.open(str(flood_path)), caption="Smooth flood sheet over fields", use_container_width=True)
                 with col_info:
-                    scene_width = st.slider(
-                        "Ground width covered by this photo (km)",
-                        min_value=0.2, max_value=30.0, value=2.0, step=0.2,
-                        key="flood_demo_width",
-                    )
                     if st.button("🌊 Map This Flood", use_container_width=True, type="primary"):
                         res = detector.predict_from_file(str(flood_path))
-                        if not res.get("rejected") and "impact" in res:
-                            res["impact"] = detector.estimate_impact(
-                                res.get("flooded_percentage", 0), scene_width_km=scene_width
-                            )
-                        _render_flood_results(res, str(flood_path), event_id)
+                        _render_flood_results(res, str(flood_path))
 
             elif "Muddy Brown" in demo_choice:
                 muddy_path = tmp_dir / "demo_muddy_flood.png"
@@ -182,7 +151,7 @@ def render_flood_detection():
                 with col_info:
                     if st.button("Map This Muddy Flood", use_container_width=True, type="primary"):
                         res = detector.predict_from_file(str(muddy_path))
-                        _render_flood_results(res, str(muddy_path), event_id)
+                        _render_flood_results(res, str(muddy_path))
 
             else:
                 sar_path = tmp_dir / "sentinel1_sar_flood_demo.png"
@@ -205,7 +174,7 @@ def render_flood_detection():
                                 detector.train_on_demo_data(epochs=5)
                             result = detector.predict_from_file(str(sar_path))
 
-                        _render_flood_results(result, str(sar_path), event_id)
+                        _render_flood_results(result, str(sar_path))
 
     with tab2:
         section_header("📊", "Previous Detection Results")
@@ -220,11 +189,11 @@ def render_flood_detection():
                 for r in results:
                     with st.expander(f"Analysis #{r['analysis_id']} — {str(r.get('analysis_date', ''))[:10]}"):
                         c1, c2, c3 = st.columns(3)
-                        c1.metric("Flooded %", f"{r.get('flooded_percentage', 0):.1f}%")
-                        c2.metric("Est. Area (km²)", f"{r.get('estimated_area_sqkm', 0):.4f}")
-                        c3.metric("Confidence", f"{r.get('confidence_score', 0):.2f}")
-                        st.caption(f"Model: {r.get('model_name', '')} v{r.get('model_version', '')}")
-                        st.markdown(confidence_bar(r.get("confidence_score", 0)), unsafe_allow_html=True)
+                        c1.metric("Water candidate %", f"{r.get('flooded_percentage') or 0:.1f}%")
+                        for col, title, key in [(c2, "Area (km²)", "estimated_area_sqkm"), (c3, "Score", "confidence_score")]:
+                            value = r.get(key)
+                            col.metric(title, "—" if value is None else f"{value:.3f}")
+                        st.caption(f"{r.get('model_name')} · {r.get('verification_status')}")
             else:
                 st.info("No flood detection results yet. Upload an image in the Run Detection tab.")
 
@@ -280,24 +249,8 @@ def _render_flood_results(result: dict, image_path: str, event_id: str = None):
         st.error(result["error"])
         return
 
-    impact = result.get("impact") or {}
-    stat_row([
-        stat_card("💧", f"{result['flooded_percentage']:.1f}%", "Flooded Share of Photo", "blue"),
-        stat_card("🗺️", f"{impact.get('flooded_area_sqkm', 0):.3f} km²", "Flooded Ground Area", "purple"),
-        stat_card("🚧", f"{impact.get('restricted_area_sqkm', 0):.3f} km²", "Restriction Zone", "orange"),
-        stat_card("⚠️", impact.get("damage_level", "—"), "Damage Level", "red"),
-    ])
-    if impact:
-        low = impact.get("potential_casualties_low", 0)
-        high = impact.get("potential_casualties_high", 0)
-        st.markdown(
-            f"**People in the water footprint:** {impact.get('exposed_population', 0):,} · "
-            f"**People in the restriction zone:** {impact.get('people_in_restriction_zone', 0):,} · "
-            f"**Potential casualty range:** {low:,} – {high:,}"
-        )
-        st.caption(impact.get("basis", ""))
-
-    st.markdown("")
+    st.metric("Possible water · image share", f"{result['flooded_percentage']:.1f}%")
+    st.caption("One scene cannot establish new flooding, casualties or evacuation boundaries.")
     col1, col2 = st.columns(2)
     with col1:
         section_header("📸", "Original Remote Sensing Image")
@@ -313,16 +266,16 @@ def _render_flood_results(result: dict, image_path: str, event_id: str = None):
         colored = np.zeros((h, w, 3), dtype=np.uint8)
         colored[mask == 0] = [30, 30, 50]       # Dark blue-gray for non-flood
         colored[mask == 1] = [65, 145, 255]      # Bright blue for flood
-        st.image(colored, caption="Blue = Flooded Region", use_container_width=True)
+        st.image(colored, caption="Blue = possible water", use_container_width=True)
 
     if "overlay" in result and result["overlay"] is not None:
         st.markdown("")
         section_header("🔀", "Flood Overlay on Original")
-        st.image(result["overlay"], caption="Flood regions highlighted in blue", use_container_width=True)
+        st.image(result["overlay"], caption="Possible water highlighted in blue", use_container_width=True)
 
-    alert_banner("AI generated prediction — confirm the flooded area in the field before using the casualty range.", "high")
+    alert_banner("Verify with a dated baseline and field observations.", "high")
 
-    if event_id and not result.get("rejected"):
+    if event_id:
         try:
             from database.db_manager import execute_insert
             import json
@@ -334,20 +287,13 @@ def _render_flood_results(result: dict, image_path: str, event_id: str = None):
                     metrics_json, verification_status)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    event_id, "Flood Segmentation", "U-Net",
+                    event_id, "Water screen", "Single scene",
                     result.get("model_version", "1.0"),
                     result.get("flooded_pixels", 0), result.get("total_pixels", 0),
                     result.get("flooded_percentage", 0),
-                    impact.get("flooded_area_sqkm", 0),
-                    float(np.mean(result.get("flood_probability", 0.5))),
-                    json.dumps({
-                        "damage_level": impact.get("damage_level"),
-                        "restricted_area_sqkm": impact.get("restricted_area_sqkm"),
-                        "potential_casualties_low": impact.get("potential_casualties_low"),
-                        "potential_casualties_high": impact.get("potential_casualties_high"),
-                        "scene_label": result.get("scene_label"),
-                    }),
-                    "AI Generated Prediction",
+                    None, None,
+                    json.dumps({"scene_label": result.get("scene_label")}),
+                    "Unverified",
                 ),
             )
             st.success("Flood result saved on this event. Open the Results tab to see it again.")

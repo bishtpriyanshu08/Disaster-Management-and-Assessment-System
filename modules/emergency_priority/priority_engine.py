@@ -25,7 +25,7 @@ class PriorityEngine:
         # 1. Flood area factor (0-25 points)
         flood_factor = 0
         sat = execute_query(
-            "SELECT * FROM satellite_analysis_results WHERE event_id=? ORDER BY analysis_date DESC LIMIT 1",
+            "SELECT * FROM satellite_analysis_results WHERE event_id=? AND analysis_type <> 'Water screen' ORDER BY analysis_date DESC LIMIT 1",
             (event_id,))
         if sat:
             flood_pct = sat[0].get("flooded_percentage", 0) or 0

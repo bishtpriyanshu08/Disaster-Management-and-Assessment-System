@@ -13,7 +13,10 @@ def render_damage_assessment():
                  "These are AI predictions requiring field verification.", "critical")
     event_id = st.session_state.get("selected_event_id")
 
-    tab1, tab2, tab3 = st.tabs(["Run Assessment", "Results", "Model Info"])
+    pair, tab1, tab2, tab3 = st.tabs(["Building pair · xBD", "Single image demo", "Results", "Model Info"])
+    with pair:
+        from dashboard.pages.earth_review import building
+        building()
 
     with tab1:
         uploaded = st.file_uploader("Upload building/structure image", type=["png","jpg","jpeg","tif"], key="damage_upload")
@@ -48,9 +51,7 @@ def render_damage_assessment():
                                     x="Category", y="Probability", color="Probability")
                         st.plotly_chart(fig, use_container_width=True)
                         st.caption(result.get("limitations", ""))
-                        if event_id:
-                            assessor.save_assessment(event_id, result)
-                            st.success("Assessment saved")
+                        st.warning("Single-image demo only. Excluded from incident evidence.")
 
     with tab2:
         if event_id:

@@ -56,6 +56,7 @@ with st.sidebar:
             "🏠 Disaster Overview",
             "📋 Event Management",
             "──────────────",
+            "🌏 Earth Review",
             "🛰️ Satellite Intelligence",
             "🌊 AI Flood Detection",
             "🔄 Change Detection",
@@ -141,6 +142,9 @@ if page_name == "Disaster Overview":
 elif page_name == "Event Management":
     from dashboard.pages.event_management import render_event_management
     render_event_management()
+elif page_name == "Earth Review":
+    from dashboard.pages.earth_review import render
+    render()
 elif page_name == "Satellite Intelligence":
     from dashboard.pages.satellite_intelligence import render_satellite_intelligence
     render_satellite_intelligence()

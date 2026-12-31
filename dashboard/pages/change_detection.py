@@ -22,6 +22,10 @@ def render_change_detection():
     )
 
     event_id = st.session_state.get("selected_event_id")
+    if st.session_state.get("cd_event") != event_id:
+        st.session_state.pop("cd_pre_path", None)
+        st.session_state.cd_event = event_id
+    st.info("Use Earth Review for dated Sentinel imagery and building pairs. RGB changes alone cannot confirm a disaster.")
 
     from modules.change_detection.change_detector import ChangeDetector
     detector = ChangeDetector()
@@ -50,8 +54,9 @@ def render_change_detection():
             post_file = st.file_uploader("Upload POST-disaster image", type=["tif", "tiff", "png", "jpg", "jpeg"], key="post_cd")
 
         if pre_file and post_file:
-            p_pre = tmp / f"pre_{pre_file.name}"
-            p_post = tmp / f"post_{post_file.name}"
+            from hashlib import sha256
+            p_pre = tmp / f"pre_{sha256(pre_file.getbuffer()).hexdigest()}{Path(pre_file.name).suffix}"
+            p_post = tmp / f"post_{sha256(post_file.getbuffer()).hexdigest()}{Path(post_file.name).suffix}"
             with open(p_pre, "wb") as f:
                 f.write(pre_file.getbuffer())
             with open(p_post, "wb") as f:
@@ -85,6 +90,9 @@ def render_change_detection():
                     post_sel = st.selectbox("Select Target / POST-Disaster Image:", opt_keys, index=0)
 
                 if st.button("📥 Load Selected Pair from Library", use_container_width=True):
+                    if pre_sel == post_sel:
+                        st.warning("Choose two different scenes.")
+                        return
                     pre_item = img_options[pre_sel]
                     post_item = img_options[post_sel]
                     pre_path = pre_item["file_path"]
@@ -115,6 +123,9 @@ def render_change_detection():
             st.success("Demonstration scenario generated and loaded!")
 
     # Check session state for loaded paths
+    if bool(pre_file) != bool(post_file):
+        st.info("Add the other uploaded image to compare this pair.")
+        return
     if not pre_path and st.session_state.get("cd_pre_path"):
         pre_path = st.session_state.get("cd_pre_path")
         post_path = st.session_state.get("cd_post_path")
@@ -125,7 +136,8 @@ def render_change_detection():
 
     # If both images are ready for processing
     if pre_path and post_path and os.path.exists(pre_path) and os.path.exists(post_path):
-        section_header("⚙️", "Detection & Verification Configuration")
+        st.caption("Source · " + ("Uploaded pair" if pre_file else "Event library" if pre_img_id else "Synthetic demonstration"))
+        section_header("⚙️", "Detection settings")
 
         col_cfg1, col_cfg2 = st.columns(2)
         with col_cfg1:
@@ -146,7 +158,7 @@ def render_change_detection():
                 help="Absolute is best for general surface disturbance; Normalized is less sensitive to illumination differences."
             )
 
-        if st.button("🔍 Execute Change Detection & Verify Disaster Impact", type="primary", use_container_width=True):
+        if st.button("🔍 Compare Images", type="primary", use_container_width=True):
             with st.spinner("Analyzing multi-temporal imagery and verifying disaster changes..."):
                 result = detector.detect_changes(pre_path, post_path, threshold=threshold, method=method)
 
@@ -173,9 +185,9 @@ def render_change_detection():
                 conf = result.get("verification_confidence", 0.0)
                 sev = result.get("severity_level", "Moderate")
 
-                if "CONFIRMED" in verdict:
+                if "EXTENSIVE" in verdict:
                     alert_banner(f"🔴 **{verdict}** — {result.get('explanation')}", "critical")
-                elif "LIKELY" in verdict:
+                elif "MODERATE" in verdict:
                     alert_banner(f"🟠 **{verdict}** — {result.get('explanation')}", "high")
                 elif "POSSIBLE" in verdict:
                     alert_banner(f"🟡 **{verdict}** — {result.get('explanation')}", "info")
@@ -190,8 +202,8 @@ def render_change_detection():
 
                 stat_row([
                     stat_card("🌊", f"{pct:.1f}%", "Altered Surface Area", "red" if pct > 10 else "orange"),
-                    stat_card("🎯", f"{conf * 100:.0f}%", "Verification Confidence", "blue"),
-                    stat_card("⚠️", sev, "Impact Severity", "purple"),
+                    stat_card("🎯", f"{conf * 100:.0f}%", "Change heuristic", "blue"),
+                    stat_card("⚠️", sev, "Change extent", "purple"),
                     stat_card("🧩", f"{coherence * 100:.0f}%", "Spatial Coherence", "green"),
                 ])
 
@@ -206,7 +218,7 @@ def render_change_detection():
                 post_raw = proc.load_image(post_path)["image_array"]
 
                 def to_display(arr):
-                    if arr.ndim == 3 and arr.shape[0] <= 4:
+                    if arr.ndim == 3 and arr.shape[0] >= 1:
                         d = arr[0] if arr.shape[0] == 1 else arr[:3].transpose(1, 2, 0)
                     elif arr.ndim == 2:
                         d = arr
@@ -216,7 +228,7 @@ def render_change_detection():
                     mn, mx = float(d.min()), float(d.max())
                     if mx - mn > 1e-6:
                         d = (d - mn) / (mx - mn)
-                    return d
+                    return np.clip(np.nan_to_num(d), 0, 1)
 
                 c1, c2 = st.columns(2)
                 with c1:
@@ -230,10 +242,10 @@ def render_change_detection():
 
                 c3, c4 = st.columns(2)
                 with c3:
-                    st.markdown("**3. Binary Change Mask (White = Verified Change)**")
+                    st.markdown("**3. Binary Change Mask (White = Visible Change)**")
                     st.image(result["change_mask"] * 255, use_container_width=True)
                 with c4:
-                    st.markdown("**4. Impact Overlay (Red = Disaster Footprint)**")
+                    st.markdown("**4. Impact Overlay (Red = Visible Changes)**")
                     st.image(overlay, use_container_width=True)
 
                 # ── EVIDENCE & DETAILS BREAKDOWN ──
@@ -246,12 +258,17 @@ def render_change_detection():
                     st.markdown(f"**Coherent Change Clusters:** `{result.get('cluster_count', 0)}` distinct zones")
                 with col_d2:
                     st.markdown(f"**Changed Pixels:** `{px_count:,}` of `{result.get('total_pixels', 0):,}` total")
-                    st.markdown(f"**Estimated Ground Area:** `{area_sqkm:.3f} km²`")
+                    st.write(f"Estimated area: {area_sqkm:.4f} km²" if area_sqkm else "Area unavailable or zero")
                     st.markdown(f"**Alignment Status:** `{result.get('validation', {}).get('alignment_status', 'Matched')}`")
                     st.markdown(f"**Detection Method:** `{method.upper()}` (Threshold: `{threshold}`)")
 
-                # Save to database
-                if event_id:
+                from dashboard.pages.earth_review import export
+                bundle = export({"before": (to_display(pre_raw)*255).astype("uint8"),
+                                 "after": (to_display(post_raw)*255).astype("uint8"),
+                                 "overlay": overlay}, dict(method=method, threshold=threshold, change_pct=pct))
+                st.download_button("Download comparison ZIP", bundle, "comparison.zip")
+                # Keep synthetic and unlinked uploads out of incident evidence.
+                if event_id and pre_img_id and post_img_id:
                     # Save overlay and mask to disk
                     res_dir = SATELLITE_DATA_DIR / event_id
                     res_dir.mkdir(parents=True, exist_ok=True)

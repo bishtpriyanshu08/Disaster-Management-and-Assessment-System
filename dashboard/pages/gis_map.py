@@ -12,7 +12,7 @@ def render_gis_map():
 
     event_id = st.session_state.get("selected_event_id")
     if not event_id:
-        alert_banner("Select a disaster event to view the integrated map.", "info")
+        alert_banner("Open Earth Review to explore without an event, or select an event here.", "info")
         return
 
     # Map layer toggles
@@ -33,26 +33,14 @@ def render_gis_map():
         import folium
 
         engine = GeoEngine()
-        disaster_map = engine.create_disaster_map(event_id)
-
-        # Add Bhuvan satellite tile layer
-        if show_bhuvan:
-            try:
-                from modules.data_collection.bhuvan_client import BhuvanSatelliteClient
-                bhuvan = BhuvanSatelliteClient()
-                bhuvan.add_bhuvan_layer_to_map(disaster_map, "bhuvan_satellite")
-            except Exception:
-                # Add Bhuvan tiles directly as fallback
-                folium.TileLayer(
-                    tiles="https://bhuvan-vec1.nrsc.gov.in/bhuvan/gwc/service/gmaps?layers=india3&zoom={z}&x={x}&y={y}",
-                    attr="ISRO Bhuvan | NRSC",
-                    name="🇮🇳 Bhuvan Satellite",
-                    overlay=True,
-                    control=True,
-                ).add_to(disaster_map)
-
-        st.markdown("")
-        st_folium(disaster_map, width=1200, height=650, returned_objects=[])
+        disaster_map = engine.create_disaster_map(
+            event_id, hospitals_on=show_hospitals, shelters_on=show_shelters,
+            reports_on=show_reports, satellite_on=show_bhuvan)
+        hit = st_folium(disaster_map, width=1200, height=650, returned_objects=["last_clicked"])
+        if hit.get("last_clicked"):
+            point = hit["last_clicked"]
+            st.session_state.gis_pick = (point["lat"], point["lng"])
+            st.success(f"Selected {point['lat']:.5f}, {point['lng']:.5f}. Open Earth Review for satellite history.")
 
         # Legend
         st.markdown("""

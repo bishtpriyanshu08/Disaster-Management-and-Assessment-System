@@ -288,7 +288,7 @@ class DisasterVerificationEngine:
     # ════════════════════════════════════════════════
     def _verify_from_satellite(self, event_id: str) -> Dict:
         analyses = execute_query(
-            "SELECT * FROM satellite_analysis_results WHERE event_id=?", (event_id,))
+            "SELECT * FROM satellite_analysis_results WHERE event_id=? AND analysis_type <> 'Water screen'", (event_id,))
         changes = execute_query(
             "SELECT * FROM change_detection_results WHERE event_id=?", (event_id,))
 

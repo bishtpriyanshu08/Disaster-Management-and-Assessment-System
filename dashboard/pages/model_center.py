@@ -18,6 +18,10 @@ def render_model_center():
     )
     from database.db_manager import execute_query
 
+    with st.expander("Building pairs · xBD logistic regression · experimental", expanded=True):
+        st.write("4,655 training crops · 3,029 test crops · major or destroyed vs minor or intact")
+        st.caption("At 0.50 · Precision 51.3% · Recall 61.3% · F1 55.9%. At the app alert threshold of 0.75, precision rises to 71.3% and recall falls to 29.1%.")
+        st.caption("xBD subset, Gupta et al. 2019 / Maxar Open Data. Academic use under CC BY-NC-SA 4.0. No local field validation.")
     # ── Model overview cards ──
     models_info = [
         {

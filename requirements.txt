@@ -33,8 +33,9 @@ plotly>=5.5.0
 matplotlib>=3.5.0
 
 # Dashboard
-streamlit>=1.15.0,<1.39.0
-streamlit-folium>=0.7.0
+streamlit>=1.41.0,<1.46.0
+streamlit-folium>=0.22.0,<0.25
+scipy>=1.8
 
 # Database
 # sqlite3 is built-in

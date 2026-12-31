@@ -16,7 +16,7 @@ from config.settings import (
     FLOOD_BATCH_SIZE, FLOOD_EPOCHS, FLOOD_LEARNING_RATE, get_logger
 )
 
-OPTICAL_FLOOD_CLASSIFIER = FLOOD_MODEL_PATH / "optical_flood_classifier.pkl"
+OPTICAL_FLOOD_CLASSIFIER = FLOOD_MODEL_PATH / "optical_flood_classifier_v2.pkl"
 from database.db_manager import (
     execute_query, execute_insert, insert_model_training_record
 )
@@ -204,10 +204,11 @@ class FloodDetector:
             images.append(image)
             masks.append(mask)
 
-        # Train/val split
-        split = int(0.8 * n_samples)
-        train_images, val_images = images[:split], images[split:]
-        train_masks, val_masks = masks[:split], masks[split:]
+        # Flood examples were generated first. Keep both classes in validation.
+        from sklearn.model_selection import train_test_split
+        train_images, val_images, train_masks, val_masks = train_test_split(
+            images, masks, test_size=.2, random_state=42,
+            stratify=[int(mask.any()) for mask in masks] if n_samples >= 10 else None)
 
         train_ds = FloodDataset(train_images, train_masks)
         val_ds = FloodDataset(val_images, val_masks)
@@ -531,7 +532,7 @@ class FloodDetector:
         blue_water = calm & (b > 50) & (b > r + 8) & (b + 12 > g) & ~vegetation
         # Brown or grey flood water: a broad calm sheet, including muddy water.
         muddy_water = (
-            calm & ~vegetation
+            (local_std < 8.0) & ~vegetation
             & (gray > 35) & (gray < 195)
             & (saturation < 0.62)
             & ((mx - mn) < 95)
@@ -553,9 +554,8 @@ class FloodDetector:
                     region = labels == idx
                     if float(local_std[region].mean()) < 26.0:
                         keep[region] = 1
-        if keep.any():
-            water = keep.astype(bool)
-            largest = float(keep.sum()) / keep.size
+        water = keep.astype(bool)
+
 
         water_fraction = float(np.mean(water))
         soil_fraction = float(np.mean(soil))
@@ -664,19 +664,14 @@ class FloodDetector:
                 logger.warning(f"Optical flood score failed: {exc}")
         measured["flood_similarity"] = round(similarity, 3)
         largest = measured["large_water_fraction"]
-        # A wide calm sheet is a flood even when the water is brown and muddy.
-        # A thinner sheet is accepted only when it resembles the trained flood photos.
-        if largest >= 0.07 or (largest >= 0.045 and similarity >= 0.50):
-            measured["label"] = "flood"
-            measured["reason"] = (
-                f"This photo matches trained flood examples (similarity {similarity:.0%}). "
-                "The water sheet, including muddy brown flood water, will be mapped."
-            )
-        elif measured["label"] == "landslide" and similarity >= 0.65 and largest >= 0.04:
-            measured["label"] = "flood"
-            measured["reason"] = (
-                f"Muddy water in this photo matches the flood training set (similarity {similarity:.0%})."
-            )
+        # A uniform surface could equally be a wall, sand or permanent water.
+        if largest > .96:
+            measured.update(label="uncertain", reason="No clear land boundary. Compare dated imagery.")
+            return measured
+        if largest >= .045 and similarity >= .65:
+            measured.update(label="flood", reason="Possible surface water. A baseline is required.")
+        elif measured["label"] == "flood":
+            measured.update(label="uncertain", reason="Insufficient evidence to separate water from land.")
         return measured
 
     @staticmethod

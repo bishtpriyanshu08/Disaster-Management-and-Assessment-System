@@ -6,6 +6,10 @@ An AI-powered disaster intelligence platform combining satellite remote sensing,
 
 ---
 
+## Earth Review
+
+[Run the offline Rishikesh example, compare Sentinel-2 dates and review building pairs](docs/EARTH_REVIEW.md). Includes model results and limitations.
+
 ## Features
 
 - 🛰️ **Satellite Image Analysis** — Upload and process satellite/SAR imagery with U-Net flood segmentation

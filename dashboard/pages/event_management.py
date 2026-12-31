@@ -16,6 +16,11 @@ def render_event_management():
 
     with tab1:
         st.subheader("Create New Disaster Event")
+        point = st.session_state.get("gis_pick") or st.session_state.get("review_point")
+        if point and 6 <= point[0] <= 37 and 68 <= point[1] <= 98:
+            st.caption("Coordinates filled from your last map selection. Check the district and city.")
+        else:
+            point = (28.6139, 77.2090)
         with st.form("create_event"):
             c1, c2 = st.columns(2)
             with c1:
@@ -24,8 +29,8 @@ def render_event_management():
                 district = st.text_input("District")
                 city = st.text_input("City / Affected Region")
             with c2:
-                lat = st.number_input("Latitude", value=28.6139, format="%.4f", min_value=6.0, max_value=37.0)
-                lon = st.number_input("Longitude", value=77.2090, format="%.4f", min_value=68.0, max_value=98.0)
+                lat = st.number_input("Latitude", value=float(point[0]), format="%.4f", min_value=6.0, max_value=37.0)
+                lon = st.number_input("Longitude", value=float(point[1]), format="%.4f", min_value=68.0, max_value=98.0)
                 start_date = st.date_input("Disaster Start Date", datetime.now())
                 status = st.selectbox("Status", DISASTER_STATUSES)
             description = st.text_area("Description")

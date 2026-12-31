@@ -329,7 +329,7 @@ class DisasterNLPProcessor:
                                           min_df=1, max_df=0.95)
         X_tfidf = self.vectorizer.fit_transform(X_train)
 
-        self.classifier = LogisticRegression(max_iter=1000, multi_class='multinomial',
+        self.classifier = LogisticRegression(max_iter=1000,
                                              solver='lbfgs', C=1.0, random_state=42)
         self.classifier.fit(X_tfidf, y_train)
         self.is_trained = True

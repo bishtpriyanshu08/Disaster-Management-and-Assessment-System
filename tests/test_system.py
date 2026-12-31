@@ -527,8 +527,8 @@ class TestFloodDetector(unittest.TestCase):
                 self.assertTrue(res["rejected"])
             else:
                 self.assertEqual(res.get("flooded_percentage", 0.0), 0.0)
-        except Exception as e:
-            self.skipTest(f"Optical verification test skipped: {e}")
+        except ImportError as e:
+            self.skipTest(str(e))
 
     def test_07_sar_satellite_acceptance_and_segmentation(self):
         try:
@@ -536,7 +536,11 @@ class TestFloodDetector(unittest.TestCase):
             import tempfile
             detector = FloodDetector()
             if not detector.is_loaded:
-                detector.train_on_demo_data(epochs=2)
+                # Exercise the real network without replacing a user's saved model.
+                detector.build_model()
+                train, val = detector.prepare_demo_dataset(n_samples=10, img_size=64)
+                detector.train(train, val, epochs=2)
+                detector.is_loaded = True
 
             with tempfile.TemporaryDirectory() as td:
                 sar_path = os.path.join(td, "sentinel1_sar_flood_scene.png")
@@ -599,11 +603,11 @@ class TestChangeDetector(unittest.TestCase):
             verif = detector.verify_disaster_changes(pre, post, mask, threshold=0.3)
             self.assertIn("verdict", verif)
             self.assertIn("confidence", verif)
-            self.assertIn("CONFIRMED", verif["verdict"])
+            self.assertIn("REVIEW REQUIRED", verif["verdict"])
             self.assertGreater(verif["confidence"], 0.5)
-            self.assertIn("Water", verif["change_type"])
-        except Exception as e:
-            self.skipTest(f"Change verification test failed: {e}")
+            self.assertEqual("Surface darkening", verif["change_type"])
+        except ImportError as e:
+            self.skipTest(str(e))
 
     def test_04_generate_demo_pair_and_detect(self):
         try:

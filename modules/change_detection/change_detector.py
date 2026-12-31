@@ -380,11 +380,11 @@ class ChangeDetector:
 
             # Classify primary signature
             if delta < -0.12:
-                change_type = "Water Inundation / Inundated Surface"
-                change_desc = "Significant surface darkening in post-imagery, characteristic of flood inundation."
+                change_type = "Surface darkening"
+                change_desc = "Shadow, illumination or water can all darken a surface. Check multispectral evidence."
             elif delta > 0.12:
-                change_type = "Debris / Soil Deposition / Structural Exposure"
-                change_desc = "Significant surface reflectance increase, characteristic of exposed silt, debris, or damaged structures."
+                change_type = "Surface brightening"
+                change_desc = "Brighter surfaces may indicate exposure or lighting changes."
             else:
                 change_type = "Surface Texture / Vegetation Alteration"
                 change_desc = "Moderate spectral shift consistent with localized ground disturbance."
@@ -408,17 +408,17 @@ class ChangeDetector:
         # 4. Verification Verdict & Confidence
         # Genuine disasters show both sufficient extent and spatial coherence
         if changed_pct >= 8.0 and spatial_coherence >= 0.4:
-            verdict = "CONFIRMED DISASTER IMPACT"
+            verdict = "EXTENSIVE CHANGE · REVIEW REQUIRED"
             confidence = min(0.70 + (changed_pct / 100.0) * 0.2 + (spatial_coherence * 0.1), 0.98)
             explanation = (
-                f"High-confidence disaster impact verified: {changed_pct}% area affected "
+                f"Image difference: {changed_pct}% area affected "
                 f"with {spatial_coherence * 100:.1f}% spatial clustering into {cluster_count} coherent zones."
             )
         elif changed_pct >= 3.5:
-            verdict = "LIKELY DISASTER IMPACT"
+            verdict = "MODERATE CHANGE"
             confidence = min(0.50 + (changed_pct / 100.0) * 0.25 + (spatial_coherence * 0.1), 0.85)
             explanation = (
-                f"Probable disaster change: {changed_pct}% surface modification detected. "
+                f"Image difference: {changed_pct}% surface modification detected. "
                 f"Field verification recommended."
             )
         elif changed_pct >= 1.2:
@@ -428,7 +428,7 @@ class ChangeDetector:
                 f"Minor surface variations ({changed_pct}%). Could be localized impact or seasonal/agricultural change."
             )
         else:
-            verdict = "NO SIGNIFICANT DISASTER CHANGE"
+            verdict = "LIMITED VISIBLE CHANGE"
             confidence = 0.15
             explanation = "Minimal change detected (< 1.2%). Consistent with normal baseline conditions or sensor noise."
 
@@ -471,6 +471,12 @@ class ChangeDetector:
             pre_data = processor.load_image(pre_path)
             post_data = processor.load_image(post_path)
 
+            if pre_data.get("crs") or post_data.get("crs"):
+                if (pre_data.get("crs") != post_data.get("crs")
+                        or pre_data.get("transform") != post_data.get("transform")
+                        or pre_data["image_array"].shape[1:] != post_data["image_array"].shape[1:]):
+                    return {"error": "GeoTIFF grids differ. Align both scenes to the same extent and CRS or use Earth Review."}
+
             pre_arr = pre_data["image_array"].astype(np.float32)
             post_arr = post_data["image_array"].astype(np.float32)
 
@@ -502,46 +508,14 @@ class ChangeDetector:
             # Run comprehensive disaster verification
             verification = self.verify_disaster_changes(pre_norm, post_norm, change_mask, threshold)
             structure_pct = round(float(np.mean(structure_mask == 1) * 100), 2)
-            # Darkening is water. Structural collapse is labelled only when the
-            # new surface is not a darker flood sheet.
-            if structure_pct >= 6.0 and verification.get("spectral_delta", 0) > -0.05:
-                verification["change_type"] = "Structural Destruction / Building Collapse"
-                verification["change_description"] = (
-                    "Edges of structures appear or disappear between the two dates, "
-                    "which matches collapsed buildings, debris, or broken ground rather than a simple color shift."
-                )
-                if "CONFIRMED" not in verification["verdict"] and structure_pct >= 6.0:
-                    verification["verdict"] = "CONFIRMED DISASTER IMPACT"
-                    verification["severity"] = "High" if verification["severity"] in ("Low", "Negligible", "Moderate") else verification["severity"]
-                    verification["confidence"] = max(verification["confidence"], 0.74)
-                    verification["explanation"] = (
-                        f"Structural destruction verified across {structure_pct:.1f}% of the scene, "
-                        f"with {verification['changed_percentage']}% of the surface altered."
-                    )
-
-            def _blue_share(arr: np.ndarray) -> float:
-                rgb = self._to_rgb_u8(arr).astype(np.float32)
-                return float(np.mean((rgb[:, :, 2] > 70) & (rgb[:, :, 2] > rgb[:, :, 0] + 12)))
-
-            blue_gain = _blue_share(post_arr) - _blue_share(pre_arr)
-            if blue_gain >= 0.08 and verification["changed_percentage"] >= 5:
-                verification["change_type"] = "Water Inundation / Inundated Surface"
-                verification["change_description"] = (
-                    "A new blue-gray water sheet covers ground that was dry in the earlier photo."
-                )
-                verification["explanation"] = (
-                    f"Flood inundation verified across {verification['changed_percentage']}% of the scene."
-                )
-
             # Estimate area if resolution/bounds available
             area_sqkm = 0.0
-            if pre_data.get("bounds"):
-                pixel_res = pre_data.get("resolution", (10, 10))
-                if isinstance(pixel_res, (tuple, list)) and len(pixel_res) >= 2:
-                    area_sqkm = round(verification["changed_pixels"] * abs(pixel_res[0]) * abs(pixel_res[1]) / 1e6, 4)
-            elif pre_data.get("width") and pre_data.get("height"):
-                # Approximate 10m ground sampling distance baseline
-                area_sqkm = round(verification["changed_pixels"] * 100 / 1e6, 4)
+            if pre_data.get("crs") and pre_data.get("transform"):
+                from rasterio.crs import CRS
+                crs = CRS.from_user_input(pre_data["crs"])
+                if crs.is_projected:
+                    pixel_area = abs(pre_data["transform"].determinant) * crs.linear_units_factor[1] ** 2
+                    area_sqkm = verification["changed_pixels"] * pixel_area / 1e6
 
             return {
                 "difference_image": diff,

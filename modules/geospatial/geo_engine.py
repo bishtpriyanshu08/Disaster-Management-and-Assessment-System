@@ -211,7 +211,7 @@ class GeoEngine:
             fg.add_to(map_obj)
         return map_obj
 
-    def create_disaster_map(self, event_id: str) -> 'folium.Map':
+    def create_disaster_map(self, event_id: str, *, hospitals_on=True, shelters_on=True, reports_on=True, satellite_on=True) -> 'folium.Map':
         """Create comprehensive disaster map with all available layers."""
         if not FOLIUM_AVAILABLE:
             raise RuntimeError("Folium not installed")
@@ -241,23 +241,22 @@ class GeoEngine:
         if event.get("boundary_geojson"):
             self.add_disaster_boundary(m, event["boundary_geojson"], event_id)
 
-        # Report locations with NLP predictions
-        locations = execute_query(
-            """SELECT gl.*, np.predicted_category, np.emergency_category, np.confidence_score
-               FROM geographical_locations gl 
-               LEFT JOIN nlp_predictions np ON gl.event_id = np.event_id
-               WHERE gl.event_id=? AND gl.latitude IS NOT NULL""", (event_id,))
-        if locations:
-            self.add_report_locations(m, locations, event_id)
+        # Locations lack report IDs. An event-wide join would duplicate markers.
+        if reports_on:
+            locations = execute_query(
+                """SELECT * FROM geographical_locations WHERE event_id=?
+                   AND latitude IS NOT NULL AND longitude IS NOT NULL""", (event_id,))
+            if locations:
+                self.add_report_locations(m, locations, event_id)
 
         # Hospitals
         hospitals = execute_query("SELECT * FROM hospitals WHERE event_id=?", (event_id,))
-        if hospitals:
+        if hospitals_on and hospitals:
             self.add_hospitals_layer(m, hospitals)
 
         # Shelters
         shelters = execute_query("SELECT * FROM shelters WHERE event_id=?", (event_id,))
-        if shelters:
+        if shelters_on and shelters:
             self.add_shelters_layer(m, shelters)
 
         # Infrastructure
@@ -275,25 +274,12 @@ class GeoEngine:
         if priorities:
             self.add_priority_locations(m, priorities)
 
-        # Flood extent from satellite analysis
-        sat_analysis = execute_query(
-            "SELECT * FROM satellite_analysis_results WHERE event_id=? ORDER BY analysis_date DESC LIMIT 1",
-            (event_id,))
-        if sat_analysis:
-            flood_pct = sat_analysis[0].get("flooded_percentage", 0)
-            self.add_flood_extent(m, lat, lon, flood_pct)
-
-        # ISRO Bhuvan satellite tile layer
-        try:
+        # A scene percentage alone cannot locate flooded pixels.
+        if satellite_on:
             folium.TileLayer(
                 tiles="https://bhuvan-vec1.nrsc.gov.in/bhuvan/gwc/service/gmaps?layers=india3&zoom={z}&x={x}&y={y}",
-                attr="ISRO Bhuvan | NRSC",
-                name="🇮🇳 Bhuvan Satellite",
-                overlay=True,
-                control=True,
+                attr="ISRO Bhuvan | NRSC", name="Bhuvan Satellite", overlay=True, control=True
             ).add_to(m)
-        except Exception:
-            pass  # Bhuvan layer is optional — map works without it
 
         folium.LayerControl(collapsed=False).add_to(m)
         return m
